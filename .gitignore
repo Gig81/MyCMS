@@ -1,0 +1,59 @@
+# --- Segreti e configurazione locale ---
+.env
+.env.*
+!.env.example
+*.local
+
+# --- Backend PHP (api/) ---
+api/vendor/
+api/.phpunit.cache/
+api/.phpunit.result.cache
+api/.php-cs-fixer.cache
+api/.phpstan.cache/
+api/coverage/
+api/var/
+
+# --- Frontend (web/) ---
+node_modules/
+web/dist/
+web/coverage/
+web/.vite/
+*.tsbuildinfo
+
+# --- E2E (Playwright) ---
+e2e/test-results/
+e2e/playwright-report/
+e2e/blob-report/
+e2e/.cache/
+e2e/.auth/
+
+# --- Runtime: storage, media caricati, log, sessioni ---
+storage/*
+!storage/.gitkeep
+!storage/.htaccess
+api/public/media/
+*.log
+logs/
+
+# --- Build e pacchetti di deploy ---
+build/
+dist/
+mycms-*.zip
+
+# --- Docker ---
+docker/data/
+docker/mysql-data/
+
+# --- Editor e IDE ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json.example
+*.swp
+*.swo
+*~
+
+# --- Sistema operativo ---
+.DS_Store
+Thumbs.db
+desktop.ini

@@ -1,0 +1,36 @@
+name: Segnalazione di bug
+description: Qualcosa non funziona come previsto
+labels: ["bug"]
+body:
+  - type: textarea
+    id: descrizione
+    attributes:
+      label: Descrizione
+      description: Cosa succede?
+    validations:
+      required: true
+  - type: textarea
+    id: passi
+    attributes:
+      label: Passi per riprodurre
+      placeholder: |
+        1. Vai su ...
+        2. Clicca su ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: atteso
+    attributes:
+      label: Comportamento atteso
+    validations:
+      required: true
+  - type: input
+    id: versione
+    attributes:
+      label: Versione o commit
+  - type: textarea
+    id: ambiente
+    attributes:
+      label: Ambiente
+      description: Browser, sistema operativo, ambiente (locale Docker / produzione)
