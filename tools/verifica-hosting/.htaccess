@@ -1,0 +1,19 @@
+# Regole di prova per verifica.php: se AllowOverride le ignora, la verifica lo segnala.
+Options -Indexes
+DirectoryIndex verifica.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # Prova che .htaccess è letto e mod_rewrite è attivo
+    RewriteRule ^ - [E=MYCMS_REWRITE:1]
+    RewriteRule ^rewrite-test$ verifica.php?probe=rewrite [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-MyCms-Verifica "1"
+</IfModule>
+
+# Prova di "Require all denied" (protezione di app/ e storage/ nel layout alternativo)
+<Files "segreto.txt">
+    Require all denied
+</Files>

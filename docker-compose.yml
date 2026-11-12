@@ -1,0 +1,60 @@
+# Ambiente di sviluppo locale (§11). Avvio: cp .env.example .env && docker compose up
+services:
+  php:
+    build: docker/php
+    ports:
+      - "8080:80"
+    env_file: .env
+    volumes:
+      - .:/var/www/html
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mysql:
+    image: mysql:8.0
+    # Opzioni da riga di comando: un my.cnf montato da Windows risulta world-writable e MySQL lo ignora.
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+00:00
+      - --sql-mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION,ONLY_FULL_GROUP_BY
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-mycms}
+      MYSQL_USER: ${DB_USER:-mycms}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-mycms}
+      MYSQL_ROOT_PASSWORD: root-solo-sviluppo
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-proot-solo-sviluppo"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  node:
+    image: node:22
+    working_dir: /app/web
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_TARGET: http://php:80
+      VITE_USE_POLLING: "1"
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      - web-node-modules:/app/web/node_modules
+    depends_on:
+      - php
+
+  mailpit:
+    image: axllent/mailpit
+    ports:
+      - "8025:8025"
+
+volumes:
+  mysql-data:
+  web-node-modules:

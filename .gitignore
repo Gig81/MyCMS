@@ -14,6 +14,9 @@ api/coverage/
 api/var/
 
 # --- Frontend (web/) ---
+# la build di Vite viene scritta in api/public (stesso layout del pacchetto di deploy)
+api/public/assets/
+api/public/index.html
 node_modules/
 web/dist/
 web/coverage/
@@ -28,9 +31,9 @@ e2e/.cache/
 e2e/.auth/
 
 # --- Runtime: storage, media caricati, log, sessioni ---
-storage/*
-!storage/.gitkeep
-!storage/.htaccess
+api/storage/*
+!api/storage/.gitkeep
+!api/storage/.htaccess
 api/public/media/
 *.log
 logs/

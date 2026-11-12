@@ -28,7 +28,7 @@ Fuori perimetro: vedi §14.
 
 | Livello | Tecnologia |
 |---|---|
-| Frontend | React 19, TypeScript (`strict`), Vite, React Router, TanStack Query, TipTap (editor), CSS Modules o vanilla-extract |
+| Frontend | React 19, TypeScript (`strict`), Vite, React Router, TanStack Query, TipTap (editor), CSS Modules |
 | Backend | PHP 8.4, Slim 4, PHP-DI, PDO (senza ORM), Phinx (migrazioni), HTMLPurifier, Monolog |
 | Database | MySQL 8.0, InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, `sql_mode` strict |
 | Immagini | Estensione GD (JPEG, PNG, GIF, WebP, AVIF) |

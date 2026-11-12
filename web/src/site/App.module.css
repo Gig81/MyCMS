@@ -1,0 +1,23 @@
+.main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 4rem 1rem;
+}
+
+.status {
+  color: var(--color-muted);
+}
+
+.loading {
+  color: var(--color-muted);
+}
+
+.ok {
+  color: var(--color-ok);
+  font-weight: 600;
+}
+
+.error {
+  color: var(--color-error);
+  font-weight: 600;
+}

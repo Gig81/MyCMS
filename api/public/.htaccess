@@ -1,0 +1,16 @@
+Options -Indexes -MultiViews
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # File e cartelle nascosti (.env, .git, ...) mai serviti, tranne .well-known
+    RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+    # File esistenti (assets/, media/, favicon...) serviti direttamente da Apache
+    RewriteCond %{REQUEST_FILENAME} -f
+    RewriteRule ^ - [L]
+
+    # Tutto il resto passa dal front controller
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>

@@ -1,0 +1,29 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// CLI di MyCms. I comandi (migrate, admin:create, seed:demo, backup:db) arrivano dalla fase F1.
+
+if (\PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+require __DIR__ . '/../vendor/autoload.php';
+
+$commands = [
+    'help' => 'Mostra questo elenco',
+];
+
+$name = $argv[1] ?? 'help';
+
+if ($name === 'help' || !isset($commands[$name])) {
+    if ($name !== 'help') {
+        fwrite(STDERR, "Comando sconosciuto: {$name}\n\n");
+    }
+    echo "Uso: bin/mycms <comando>\n\nComandi disponibili:\n";
+    foreach ($commands as $command => $description) {
+        echo \sprintf("  %-16s %s\n", $command, $description);
+    }
+    exit($name === 'help' ? 0 : 1);
+}

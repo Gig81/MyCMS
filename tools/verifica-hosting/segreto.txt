@@ -1,0 +1,1 @@
+Se riesci a leggere questo file dal browser, "Require all denied" non funziona.

@@ -9,23 +9,32 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-Il repository contiene per ora solo le specifiche: **non c'è ancora codice**. La fonte di verità è [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md) (modello dati §5, requisiti P*/A*/M*/S* §6, API §7, URL §8, requisiti non funzionali §9). Le fasi vanno eseguite in ordine F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6 (§13). Se un'implementazione cambia il comportamento specificato, va aggiornato anche il documento.
+**F0 (fondamenta) completata**: ambiente Docker, CI, linter, `GET /api/health` e una pagina React provvisoria. La prossima fase è F1. La fonte di verità è [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md) (modello dati §5, requisiti P*/A*/M*/S* §6, API §7, URL §8, requisiti non funzionali §9). Le fasi vanno eseguite in ordine F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6 (§13). Se un'implementazione cambia il comportamento specificato, va aggiornato anche il documento.
 
-## Comandi (previsti, attivi dalla fase F0)
+## Comandi
+
+PHP e Composer **non** sono installati sulla macchina di sviluppo: si eseguono nel container `php` (Node invece nel container `node`).
 
 ```bash
-cp .env.example .env && docker compose up          # php:8.4-apache, mysql:8.0, node:22 (Vite), mailpit
-docker compose exec php api/bin/mycms seed:demo     # dati di esempio
-api/bin/mycms migrate | admin:create | backup:db    # CLI backend
+cp .env.example .env && docker compose up          # php:8.4-apache :8080, mysql:8.0 :3306, Vite :5173, mailpit :8025
+docker compose run --rm --no-deps -w /var/www/html/api php composer install
+docker compose exec php api/bin/mycms seed:demo     # dati di esempio (da F2)
+api/bin/mycms migrate | admin:create | backup:db    # CLI backend (da F1)
 
-# api/
+# api/  (prefisso: docker compose exec -w /var/www/html/api php ...)
 composer lint | composer analyse | composer test    # PHP-CS-Fixer (PER-CS), PHPStan liv. 8, PHPUnit
 vendor/bin/phpunit --filter NomeTest                 # singolo test
 
-# web/
+# web/  (prefisso: docker compose exec node ...)
 npm run lint | npm run typecheck | npm test          # ESLint/Prettier, tsc strict, Vitest
 npx vitest run percorso/del/file.test.tsx            # singolo test
+npm run build                                        # scrive index.html + assets/ in api/public/
 ```
+
+- In sviluppo si naviga su Vite (`:5173`), che inoltra `/api` a PHP con gli header `X-Forwarded-*`; perciò in `.env` `TRUSTED_PROXIES` include la rete Docker `172.16.0.0/12`.
+- `.env` sta nella cartella **sopra** la root dell'app: la radice del repo in sviluppo, `mycms/` in produzione. `api/public/index.php` cerca la root dell'app tra i layout di §12.
+- Gli E2E girano sulla build servita da Apache (`:8080`) con l'immagine `mcr.microsoft.com/playwright` (vedi README).
+- Fino a F4 il path non-API viene servito da `SpaFallbackAction` (`index.html` così com'è); in F4 lo sostituisce lo ShellRenderer.
 
 I test di integrazione PHP girano su un MySQL reale ricreato dalle migrazioni, non su SQLite né su mock del DB.
 

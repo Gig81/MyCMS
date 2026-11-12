@@ -2,7 +2,7 @@
 
 CMS per un sito personale di contenuti: applicazione React (sito pubblico + pannello di amministrazione), backend PHP solo API e database MySQL.
 
-> **Stato:** in progettazione. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
+> **Stato:** fase F0 (fondamenta) completata. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
 
 ## Funzionalità dell'MVP
 
@@ -42,17 +42,41 @@ docs/       specifiche e documentazione
 Requisiti: Docker e Docker Compose.
 
 ```bash
-cp .env.example .env      # completare i valori
+cp .env.example .env      # i valori di esempio funzionano già in locale
+docker compose run --rm --no-deps -w /var/www/html/api php composer install
 docker compose up
 ```
 
-L'ambiente comprende PHP 8.4 + Apache, MySQL 8.0, il dev server Vite (Node 22) e Mailpit per le email. I dati di esempio si generano con:
+| Servizio | URL | Note |
+|---|---|---|
+| Sito (dev server Vite) | http://localhost:5173 | Hot reload; inoltra `/api` a PHP aggiungendo `X-Forwarded-*` come il proxy di produzione |
+| PHP + Apache | http://localhost:8080 | Serve le API e la build in `api/public/` (come in produzione) |
+| Mailpit | http://localhost:8025 | Email inviate dall'applicazione |
+| MySQL | localhost:3306 | Database `mycms` e `mycms_test` (per i test di integrazione) |
+
+PHP e Composer non servono sulla macchina: si usano dal container.
 
 ```bash
-docker compose exec php api/bin/mycms seed:demo
+# Backend
+docker compose exec -w /var/www/html/api php composer lint      # PHP-CS-Fixer (PER-CS)
+docker compose exec -w /var/www/html/api php composer analyse   # PHPStan livello 8
+docker compose exec -w /var/www/html/api php composer test      # PHPUnit
+
+# Frontend
+docker compose exec node npm run lint        # ESLint + Prettier
+docker compose exec node npm run typecheck   # tsc strict
+docker compose exec node npm test            # Vitest
+docker compose exec node npm run build       # build in api/public/ (index.html + assets/)
+
+# E2E sulla build servita da Apache (dopo npm run build)
+docker run --rm --network mycms_default -e E2E_BASE_URL=http://php -v "$PWD/e2e:/src:ro"   mcr.microsoft.com/playwright:v1.65.0-noble sh -c "cp -r /src /e2e && cd /e2e && npm ci && npx playwright test"
 ```
 
-> I comandi qui sopra diventeranno operativi con la fase F0 del piano di sviluppo.
+I dati di esempio si generano con `docker compose exec php api/bin/mycms seed:demo` (disponibile dalla fase F2).
+
+## Verifica dell'hosting
+
+Prima del primo deploy si esegue lo script di verifica dei vincoli di produzione: vedi [docs/02-verifica-hosting.md](docs/02-verifica-hosting.md).
 
 ## Deploy
 
