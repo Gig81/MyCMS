@@ -6,6 +6,7 @@ namespace MyCms\Infrastructure\Database;
 
 use MyCms\Config;
 use PDO;
+use PDOException;
 
 /**
  * Crea la connessione PDO a MySQL con le impostazioni di sicurezza di §9.1:
@@ -30,6 +31,9 @@ final readonly class ConnectionFactory
 
     public function create(): PDO
     {
+        if (!$this->isConfigured()) {
+            throw new DatabaseUnavailableException('Database non configurato: DB_HOST o DB_NAME vuoti (file .env non trovato o incompleto).');
+        }
         $dsn = \sprintf(
             'mysql:host=%s;port=%s;dbname=%s;charset=utf8mb4',
             $this->config->get('DB_HOST'),
@@ -37,15 +41,24 @@ final readonly class ConnectionFactory
             $this->config->get('DB_NAME'),
         );
 
-        $pdo = new PDO($dsn, $this->config->get('DB_USER'), $this->config->get('DB_PASSWORD'), [
+        try {
+            $pdo = $this->connect($dsn);
+        } catch (PDOException $e) {
+            throw new DatabaseUnavailableException('Connessione al database non riuscita: ' . $e->getMessage(), 0, $e);
+        }
+        $pdo->exec("SET time_zone = '+00:00', sql_mode = '" . self::SQL_MODE . "'");
+
+        return $pdo;
+    }
+
+    private function connect(string $dsn): PDO
+    {
+        return new PDO($dsn, $this->config->get('DB_USER'), $this->config->get('DB_PASSWORD'), [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
             PDO::ATTR_STRINGIFY_FETCHES => false,
             PDO::ATTR_TIMEOUT => 5,
         ]);
-        $pdo->exec("SET time_zone = '+00:00', sql_mode = '" . self::SQL_MODE . "'");
-
-        return $pdo;
     }
 }

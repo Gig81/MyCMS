@@ -64,6 +64,7 @@ export function SetupPage() {
     <main className={styles.loginBox}>
       <h1>Configurazione iniziale</h1>
       {available.isPending && <p role="status">Verifica…</p>}
+      {available.isError && <Notice kind="error">{errorMessage(available.error)}</Notice>}
       {available.data === false && !done && (
         <p>
           La configurazione iniziale non è disponibile: esiste già un amministratore oppure

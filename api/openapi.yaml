@@ -8,6 +8,8 @@ info:
 
     - Errori: `application/problem+json` (RFC 9457). `type` è `urn:mycms:problem:<codice>`
       per gli errori previsti, `about:blank` per quelli HTTP generici.
+    - Qualsiasi endpoint che usa il database può rispondere 503 `database-unavailable`
+      (`Retry-After: 60`) se la connessione non riesce: DB_* errati nel `.env` o database giù.
     - Ogni metodo diverso da GET/HEAD/OPTIONS richiede l'header `X-CSRF-Token` con il token
       della sessione (da `GET /api/auth/csrf`), tranne `POST /api/setup`.
     - Date in ISO 8601 UTC (`2026-11-12T19:03:30Z`).

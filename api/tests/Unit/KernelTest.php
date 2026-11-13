@@ -58,6 +58,26 @@ final class KernelTest extends TestCase
     }
 
     #[Test]
+    public function conIlDatabaseIrraggiungibileLePagineSpieganoCosaControllare(): void
+    {
+        $unreachable = ['DB_HOST' => '127.0.0.1', 'DB_PORT' => '1', 'DB_NAME' => 'inesistente', 'DB_PASSWORD' => 'segreta-di-prova'];
+        foreach (['/setup' => $unreachable, '/' => $unreachable, '/admin' => []] as $path => $env) {
+            $response = $this->handle($path, $env);
+            $body = (string) $response->getBody();
+
+            self::assertSame(503, $response->getStatusCode(), $path);
+            self::assertStringContainsString('Database non raggiungibile', $body, $path);
+            self::assertStringContainsString('DB_HOST, DB_PORT, DB_NAME, DB_USER e DB_PASSWORD', $body, $path);
+            self::assertStringNotContainsString('segreta-di-prova', $body, $path);
+            self::assertStringNotContainsString('SQLSTATE', $body, $path);
+        }
+
+        $api = $this->handle('/api/site', $unreachable);
+        self::assertSame(503, $api->getStatusCode());
+        self::assertSame('urn:mycms:problem:database-unavailable', json_decode((string) $api->getBody(), true)['type'] ?? null);
+    }
+
+    #[Test]
     public function unaRottaApiInesistenteRisponde404(): void
     {
         self::assertSame(404, $this->handle('/api/inesistente')->getStatusCode());

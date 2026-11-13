@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyCms;
 
 use Dotenv\Dotenv;
+use Dotenv\Exception\ExceptionInterface as DotenvException;
 use RuntimeException;
 
 /**
@@ -31,7 +32,12 @@ final readonly class Config
         if (is_file($envFile)) {
             $contents = file_get_contents($envFile);
             if ($contents !== false) {
-                $values = array_map(static fn(?string $v): string => $v ?? '', Dotenv::parse($contents));
+                try {
+                    $parsed = Dotenv::parse($contents);
+                } catch (DotenvException $e) {
+                    throw EnvFileException::fromContents($contents, $e);
+                }
+                $values = array_map(static fn(?string $v): string => $v ?? '', $parsed);
             }
         }
 

@@ -72,12 +72,19 @@ htdocs/cartella/cms/          ← cartella di installazione (URL pubblico)
    - carica `app/` e `storage/` nella cartella di installazione (layout A) o in `mycms/` (layout B).
 3. **Configurazione.** Copia `env.example` come `.env` nella cartella che contiene `app/` e compila:
    - `APP_URL`: l'indirizzo pubblico con `https://` e l'eventuale sottocartella, senza slash finale;
-   - `APP_KEY`: 32 byte casuali in base64, con il prefisso `base64:`. Si generano sul tuo computer con
-     `php -r 'echo "base64:", base64_encode(random_bytes(32)), PHP_EOL;'` oppure
-     `echo "base64:$(openssl rand -base64 32)"`. **Non va mai cambiata dopo l'installazione**;
+   - `APP_KEY`: 32 byte casuali in base64, con il prefisso `base64:`. Si generano sul tuo computer
+     (PHP non serve) con uno di questi comandi. **Non va mai cambiata dopo l'installazione**:
+     - PowerShell (Windows):
+       `$b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); "base64:" + [Convert]::ToBase64String($b)`
+     - Git Bash, Linux o macOS: `echo "base64:$(openssl rand -base64 32)"`
+     - con PHP: `php -r 'echo "base64:", base64_encode(random_bytes(32)), PHP_EOL;'`;
    - `DB_HOST`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`;
    - `MAIL_FROM` (mittente delle email) e `MAIL_TRANSPORT` (`mail` o `smtp` con i parametri `SMTP_*`);
-   - `SETUP_TOKEN`: una frase casuale di almeno 16 caratteri (serve solo per il passo 5).
+   - `SETUP_TOKEN`: almeno 16 caratteri casuali, **senza spazi** (serve solo per il passo 5).
+
+   Sintassi del file: un valore con spazi va tra virgolette (`"..."`); una password con `$`, `"`, `\`
+   o `#` va tra apici singoli (`'...'`); i commenti vanno su righe proprie. Un errore di sintassi
+   blocca tutto il sito con un errore 500.
 4. **Permessi.** `storage/` e la cartella di installazione devono essere scrivibili dall'utente di PHP
    (su hosting CGI/FastCGI di solito lo sono già: è il tuo stesso utente). MyCms crea da solo
    `storage/logs`, `storage/cache` e `media/`.
@@ -139,6 +146,10 @@ robots. Con `SMOKE_REDIRECT_FROM=/vecchio-indirizzo` verifica anche un redirect 
 |---|---|
 | Pagina bianca o «Installazione incompleta» | `app/` non è accanto a `index.php` (layout A) né in `../mycms/app` (layout B) |
 | Errore 500 con un codice `trace_id` | Dettagli in `storage/logs/app-AAAA-MM-GG.log` (cerca il codice) |
+| «Database non raggiungibile» (503) | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER` o `DB_PASSWORD` sbagliati; il dettaglio è nel log, con il codice mostrato |
+| «Errore di sintassi nel file .env alla riga N» | Il valore di quella riga ha spazi o caratteri speciali senza virgolette (§4, passo 3) |
+| `SQLSTATE[HY000] [2002]` nel log | `DB_HOST=localhost` ma il database non è sul socket locale: usa l'host del pannello dell'hosting, oppure `127.0.0.1` |
+| `api/health` risponde `"database":"skipped"` | `.env` non trovato (nome sbagliato, es. `env` o `.env.txt`, o cartella diversa da quella di `app/`) oppure `DB_HOST`/`DB_NAME` vuoti |
 | Ogni pagina rimanda a `/setup` | Il database è ancora vuoto: completa il setup (§4, passo 5) |
 | `/setup` risponde 404 | `SETUP_TOKEN` vuoto o più corto di 16 caratteri, oppure esiste già un amministratore |
 | Errore «APP_KEY mancante o non valida» | `APP_KEY` vuota o non di 32 byte: rigenerala (solo alla prima installazione) |

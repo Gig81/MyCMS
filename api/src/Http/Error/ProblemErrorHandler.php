@@ -6,6 +6,7 @@ namespace MyCms\Http\Error;
 
 use MyCms\Application\Exception\ApiException;
 use MyCms\Http\BasePath;
+use MyCms\Infrastructure\Database\DatabaseUnavailableException;
 use MyCms\Infrastructure\Logging\RequestContext;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -67,6 +68,19 @@ final readonly class ProblemErrorHandler implements ErrorHandlerInterface
             if ($exception instanceof HttpMethodNotAllowedException) {
                 $headers['Allow'] = implode(', ', $exception->getAllowedMethods());
             }
+        } elseif ($exception instanceof DatabaseUnavailableException) {
+            // Configurazione sbagliata o database giù: messaggio utile, dettagli di PDO solo nel log.
+            $status = 503;
+            $problem = [
+                'type' => 'urn:mycms:problem:database-unavailable',
+                'title' => 'Database non raggiungibile',
+                'status' => 503,
+                'detail' => 'Il sito non riesce a collegarsi al database: riprova tra qualche minuto. '
+                    . "Per l'amministratore: controlla DB_HOST, DB_PORT, DB_NAME, DB_USER e DB_PASSWORD nel file .env, "
+                    . 'poi il log in storage/logs con il codice trace_id.',
+                'trace_id' => $this->context->traceId,
+            ];
+            $headers['Retry-After'] = '60';
         } else {
             $status = 500;
             $problem = [
@@ -98,9 +112,10 @@ final readonly class ProblemErrorHandler implements ErrorHandlerInterface
         if ($path !== '/api' && !str_starts_with($path, '/api/')) {
             // Path del sito: pagina HTML minima (in F4 la shell gestisce 404 e 401 da sé).
             $response->getBody()->write(\sprintf(
-                '<!doctype html><html lang="it"><head><meta charset="utf-8"><title>%1$s</title></head><body><h1>%1$s</h1>%2$s</body></html>',
+                '<!doctype html><html lang="it"><head><meta charset="utf-8"><title>%1$s</title></head><body><h1>%1$s</h1>%3$s%2$s</body></html>',
                 htmlspecialchars((string) $problem['title'], ENT_QUOTES, 'UTF-8'),
                 isset($problem['trace_id']) ? '<p>Codice: ' . htmlspecialchars((string) $problem['trace_id'], ENT_QUOTES, 'UTF-8') . '</p>' : '',
+                $status === 503 && isset($problem['detail']) ? '<p>' . htmlspecialchars((string) $problem['detail'], ENT_QUOTES, 'UTF-8') . '</p>' : '',
             ));
 
             return $response->withHeader('Content-Type', 'text/html; charset=utf-8');

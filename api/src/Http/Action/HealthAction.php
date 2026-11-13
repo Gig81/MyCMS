@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyCms\Http\Action;
 
 use MyCms\Infrastructure\Database\ConnectionFactory;
+use MyCms\Infrastructure\Database\DatabaseUnavailableException;
 use PDOException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -24,7 +25,7 @@ final readonly class HealthAction
             try {
                 $this->connections->create()->query('SELECT 1');
                 $database = 'ok';
-            } catch (PDOException) {
+            } catch (DatabaseUnavailableException|PDOException) {
                 $database = 'error';
             }
         }

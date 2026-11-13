@@ -28,7 +28,18 @@ if (!\is_string($appRoot)) {
 
 require $appRoot . '/vendor/autoload.php';
 
-$config = MyCms\Config::load($appRoot);
+try {
+    $config = MyCms\Config::load($appRoot);
+} catch (MyCms\EnvFileException $e) {
+    // Il log di MyCms non è ancora configurato: messaggio chiaro, con riga e nome della variabile ma
+    // mai il valore (il messaggio di phpdotenv lo contiene: potrebbe essere una password).
+    error_log('MyCms: ' . $e->getMessage());
+    http_response_code(500);
+    header('Content-Type: text/plain; charset=utf-8');
+    header('Cache-Control: no-store');
+    echo $e->getMessage(), "\n";
+    exit;
+}
 
 // Errori di PHP su file in storage (§9.1), mai a video.
 $logDir = $config->storagePath() . '/logs';
