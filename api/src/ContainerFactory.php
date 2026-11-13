@@ -6,6 +6,7 @@ namespace MyCms;
 
 use DI\ContainerBuilder;
 use MyCms\Http\BasePath;
+use MyCms\Http\PublicPath;
 use Psr\Container\ContainerInterface;
 
 /**
@@ -22,6 +23,9 @@ final class ContainerFactory
         $builder->addDefinitions([
             Config::class => $config,
             BasePath::class => $basePath ?? BasePath::fromString(''),
+            // Per la CLI: la cartella pubblica del layout (repository: api/public; pacchetto: la cartella
+            // che contiene app/). L'app web la sostituisce con quella di index.php (Kernel).
+            PublicPath::class => new PublicPath(is_file($config->appRoot . '/public/index.php') ? $config->appRoot . '/public' : \dirname($config->appRoot)),
         ]);
         $builder->addDefinitions($config->appRoot . '/config/container.php');
         if ($overrides !== []) {

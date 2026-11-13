@@ -6,6 +6,7 @@ namespace MyCms\Application\Content;
 
 use MyCms\Application\Exception\ApiException;
 use MyCms\Application\Exception\ValidationException;
+use MyCms\Application\Media\MediaUsageTracker;
 use MyCms\Domain\Clock;
 use MyCms\Domain\Content\Article;
 use MyCms\Domain\Content\ArticleStatus;
@@ -32,6 +33,7 @@ final readonly class ArticleService
         private MenuItemRepository $menuItems,
         private HtmlSanitizer $sanitizer,
         private ContentChanges $changes,
+        private MediaUsageTracker $usage,
         private Clock $clock,
     ) {}
 
@@ -41,8 +43,10 @@ final readonly class ArticleService
         $slug = $this->slug($data, null);
 
         $id = $this->changes->apply($actorId, 'create', 'article', function () use ($data, $slug, $actorId): int {
-            $id = $this->articles->insert($this->values($data, $slug) + ['author_id' => $actorId, 'hits' => 0], $this->clock->now());
+            $values = $this->values($data, $slug);
+            $id = $this->articles->insert($values + ['author_id' => $actorId, 'hits' => 0], $this->clock->now());
             $this->tags->syncArticle($id, $this->tagService->resolveReferences($data->tags));
+            $this->usage->sync('article', $id, $values['intro_html'] . $values['body_html']);
 
             return $id;
         });
@@ -57,8 +61,10 @@ final readonly class ArticleService
         $slug = $this->slug($data, $article->id);
 
         $this->changes->apply($actorId, 'update', 'article', function () use ($article, $data, $slug): int {
-            $this->articles->update($article->id, $this->values($data, $slug, $article), $this->clock->now());
+            $values = $this->values($data, $slug, $article);
+            $this->articles->update($article->id, $values, $this->clock->now());
             $this->tags->syncArticle($article->id, $this->tagService->resolveReferences($data->tags));
+            $this->usage->sync('article', $article->id, $values['intro_html'] . $values['body_html']);
 
             return $article->id;
         });
@@ -89,6 +95,7 @@ final readonly class ArticleService
                 'meta_description' => $article->metaDescription,
             ], $this->clock->now());
             $this->tags->syncArticle($newId, array_map(static fn($t): int => $t->id, $article->tags));
+            $this->usage->sync('article', $newId, $article->introHtml . $article->bodyHtml);
 
             return $newId;
         });
@@ -124,6 +131,7 @@ final readonly class ArticleService
         }
         $this->changes->apply($actorId, 'delete', 'article', function () use ($article): int {
             $this->articles->delete($article->id);
+            $this->usage->clear('article', $article->id);
 
             return $article->id;
         });
@@ -148,7 +156,7 @@ final readonly class ArticleService
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{intro_html: string, body_html: string}&array<string, mixed>
      */
     private function values(ArticleData $data, string $slug, ?Article $current = null): array
     {

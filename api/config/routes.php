@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 use MyCms\Http\Action\HealthAction;
 use MyCms\Http\Action\SpaFallbackAction;
+use MyCms\Http\Controller\Admin\AlbumController;
 use MyCms\Http\Controller\Admin\ArticleController;
 use MyCms\Http\Controller\Admin\AuditLogController;
 use MyCms\Http\Controller\Admin\BlockController;
 use MyCms\Http\Controller\Admin\CategoryController;
+use MyCms\Http\Controller\Admin\MediaController;
 use MyCms\Http\Controller\Admin\MenuItemController;
 use MyCms\Http\Controller\Admin\RedirectController;
 use MyCms\Http\Controller\Admin\SettingsController;
@@ -42,6 +44,8 @@ return static function (App $app): void {
     $app->get("/api/categories/{$id}", [PublicContentController::class, 'category']);
     $app->get('/api/tags/{slug:[a-z0-9-]+}', [PublicContentController::class, 'tag']);
     $app->get('/api/search', [PublicContentController::class, 'search']);
+    $app->get('/api/albums', [PublicContentController::class, 'albums']);
+    $app->get('/api/albums/{slug:[a-z0-9-]+}', [PublicContentController::class, 'album']);
 
     $app->group('/api/auth', function (RouteCollectorProxy $auth): void {
         $auth->get('/csrf', [AuthController::class, 'csrf']);
@@ -66,6 +70,8 @@ return static function (App $app): void {
             'menu-items' => MenuItemController::class,
             'blocks' => BlockController::class,
             'redirects' => RedirectController::class,
+            'media' => MediaController::class,
+            'albums' => AlbumController::class,
         ];
         foreach ($resources as $name => $controller) {
             $admin->get("/{$name}", [$controller, 'index']);
@@ -81,6 +87,7 @@ return static function (App $app): void {
         $admin->put('/menu-items/tree', [MenuItemController::class, 'tree']);
         $admin->post("/tags/{$id}/merge", [TagController::class, 'merge']);
         $admin->post('/redirects/import', [RedirectController::class, 'import']);
+        $admin->put("/albums/{$id}/photos", [AlbumController::class, 'photos']);
         $admin->get('/not-found', [RedirectController::class, 'notFound']);
         $admin->get('/settings', [SettingsController::class, 'show']);
         $admin->put('/settings', [SettingsController::class, 'update']);

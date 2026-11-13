@@ -17,6 +17,8 @@ api/var/
 # la build di Vite viene scritta in api/public (stesso layout del pacchetto di deploy)
 api/public/assets/
 api/public/index.html
+# media caricati (in sviluppo: seed:demo e upload dal pannello)
+api/public/media/
 node_modules/
 web/dist/
 web/coverage/

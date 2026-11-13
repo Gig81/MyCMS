@@ -7,6 +7,7 @@ namespace MyCms\Seo;
 use MyCms\Application\Content\RedirectService;
 use MyCms\Application\Settings\Settings;
 use MyCms\Application\Site\ContentIndex;
+use MyCms\Application\Site\PublicAlbums;
 use MyCms\Application\Site\PublicArticles;
 use MyCms\Domain\Clock;
 use MyCms\Domain\Content\Access;
@@ -16,8 +17,9 @@ use MyCms\Domain\Content\ContentPath;
 use MyCms\Domain\Content\MenuItem;
 use MyCms\Domain\Content\MenuItemType;
 use MyCms\Domain\Content\RequestPath;
+use MyCms\Domain\Media\Album;
 use MyCms\Http\Presenter\ContentPresenter;
-use MyCms\Infrastructure\Persistence\AlbumRepository;
+use MyCms\Http\Presenter\MediaPresenter;
 use MyCms\Infrastructure\Persistence\NotFoundLogRepository;
 use MyCms\Infrastructure\Persistence\TagRepository;
 
@@ -41,7 +43,8 @@ final readonly class PathResolver
         private PublicArticles $articles,
         private RedirectService $redirects,
         private TagRepository $tags,
-        private AlbumRepository $albums,
+        private PublicAlbums $albums,
+        private MediaPresenter $mediaPresenter,
         private NotFoundLogRepository $notFound,
         private ContentPresenter $presenter,
         private Settings $settings,
@@ -266,41 +269,25 @@ final readonly class PathResolver
 
     private function albumIndex(bool $authenticated): Resolution
     {
-        $albums = array_map(fn(array $a): array => [
-            'id' => $a['id'],
-            'title' => $a['title'],
-            'slug' => $a['slug'],
-            'url' => $this->index->albumUrl($a['id'], $a['slug']),
-            'event_date' => $a['event_date'],
-            'access' => $a['access'],
-        ], $this->albums->published(!$authenticated));
+        [$albums, $covers] = $this->albums->index($authenticated);
 
-        return Resolution::content('album_index', ['albums' => $albums], $this->meta('Album', '', $this->index->albumIndexUrl()));
+        return Resolution::content('album_index', [
+            'albums' => array_map(fn(Album $a): array => $this->mediaPresenter->albumSummary($a, $covers), $albums),
+        ], $this->meta('Album', '', $this->index->albumIndexUrl()));
     }
 
     private function album(?string $slug, ?MenuItem $item, bool $authenticated): Resolution
     {
-        $album = $item !== null ? $this->albums->find((int) $item->targetId) : $this->albums->findBySlug((string) $slug);
-        if ($album === null || !$album['is_published']) {
-            return Resolution::notFound();
-        }
-        if ($album['access'] === Access::Registered->value && !$authenticated) {
-            return Resolution::loginRequired();
+        [$album, $photos, $denial] = $this->albums->find($item?->targetId, $slug, $authenticated);
+        if ($album === null) {
+            return Resolution::denied($denial ?? 'not-found');
         }
 
-        return Resolution::content('album', ['album' => [
-            'id' => $album['id'],
-            'title' => $album['title'],
-            'slug' => $album['slug'],
-            'description_html' => $album['description_html'],
-            'event_date' => $album['event_date'],
-            'access' => $album['access'],
-            'photos' => [], // F3
-        ]], $this->meta(
-            $album['title'],
-            self::summary($album['description_html']),
-            $this->index->albumUrl($album['id'], $album['slug']),
-            $album['access'] === Access::Registered->value,
+        return Resolution::content('album', ['album' => $this->mediaPresenter->album($album, $photos)], $this->meta(
+            $album->title,
+            self::summary($album->descriptionHtml),
+            $this->index->albumUrl($album->id, $album->slug),
+            $album->access === Access::Registered,
         ));
     }
 

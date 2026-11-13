@@ -97,6 +97,7 @@ final class KernelTest extends TestCase
         self::assertStringContainsString('src="/Cartella/Cms/assets/index-abc.js"', $html);
         self::assertStringContainsString('href="/Cartella/Cms/assets/index-abc.css"', $html);
         self::assertStringContainsString('<meta name="mycms-base" content="/Cartella/Cms"></head>', $html);
+        self::assertStringContainsString('<base href="/Cartella/Cms/">', $html);
     }
 
     #[Test]
@@ -108,6 +109,7 @@ final class KernelTest extends TestCase
 
         self::assertStringContainsString('src="/assets/a.js"', $html);
         self::assertStringContainsString('<meta name="mycms-base" content="">', $html);
+        self::assertStringContainsString('<base href="/">', $html);
     }
 
     /**

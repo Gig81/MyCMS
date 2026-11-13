@@ -6,6 +6,7 @@ namespace MyCms\Application\Content;
 
 use MyCms\Application\Exception\ApiException;
 use MyCms\Application\Exception\ValidationException;
+use MyCms\Application\Media\MediaUsageTracker;
 use MyCms\Domain\Clock;
 use MyCms\Domain\Content\Block;
 use MyCms\Domain\Content\BlockType;
@@ -29,6 +30,7 @@ final readonly class BlockService
         private BlockRepository $blocks,
         private HtmlSanitizer $sanitizer,
         private ContentChanges $changes,
+        private MediaUsageTracker $usage,
         private Database $db,
         private Clock $clock,
     ) {}
@@ -37,7 +39,12 @@ final readonly class BlockService
     {
         $values = $this->values($data);
         $values['ordering'] = $data->ordering ?? $this->blocks->nextOrdering($data->position);
-        $id = $this->changes->apply($actorId, 'create', 'block', fn(): int => $this->blocks->insert($values, $this->clock->now()));
+        $id = $this->changes->apply($actorId, 'create', 'block', function () use ($values): int {
+            $id = $this->blocks->insert($values, $this->clock->now());
+            $this->usage->sync('block', $id, (string) $values['content_html']);
+
+            return $id;
+        });
 
         return $this->get($id);
     }
@@ -49,6 +56,7 @@ final readonly class BlockService
         $values['ordering'] = $data->ordering ?? ($data->position === $block->position ? $block->ordering : $this->blocks->nextOrdering($data->position));
         $this->changes->apply($actorId, 'update', 'block', function () use ($block, $values): int {
             $this->blocks->update($block->id, $values, $this->clock->now());
+            $this->usage->sync('block', $block->id, (string) $values['content_html']);
 
             return $block->id;
         });
@@ -61,6 +69,7 @@ final readonly class BlockService
         $block = $this->get($id);
         $this->changes->apply($actorId, 'delete', 'block', function () use ($block): int {
             $this->blocks->delete($block->id);
+            $this->usage->clear('block', $block->id);
 
             return $block->id;
         });

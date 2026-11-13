@@ -413,6 +413,152 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/albums': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Indice degli album pubblicati con le copertine (P8) */
+    get: operations['listAlbums'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/albums/{slug}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: components['schemas']['Slug'];
+      };
+      cookie?: never;
+    };
+    /** Album con le foto (P9) */
+    get: operations['getAlbum'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/media': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Media library, dal più recente (A9) */
+    get: operations['adminListMedia'];
+    put?: never;
+    /**
+     * Carica un'immagine (una per richiesta, M2)
+     * @description JPEG, PNG, GIF o WebP riconosciuti dal contenuto, con estensione coerente; al massimo 15 MB e
+     *     2560 × 2560 pixel (il client ridimensiona prima). L'immagine viene ricodificata senza metadati,
+     *     con l'orientamento EXIF applicato; varianti thumb (400), medium (1024) e large (2048) nel formato
+     *     originale e in WebP, senza ingrandimenti. Con `album_id` la foto viene aggiunta in fondo all'album.
+     *     Memoria insufficiente: 422 `insufficient-memory`.
+     */
+    post: operations['adminUploadMedia'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/media/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    /** Dettaglio di un'immagine con gli utilizzi */
+    get: operations['adminGetMedia'];
+    /** Modifica il testo alternativo */
+    put: operations['adminUpdateMedia'];
+    post?: never;
+    /** Elimina l'immagine e i suoi file (409 `in-use` se è usata) */
+    delete: operations['adminDeleteMedia'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/albums': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Tutti gli album nell'ordine dell'indice */
+    get: operations['adminListAlbums'];
+    put?: never;
+    /** Crea un album */
+    post: operations['adminCreateAlbum'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/albums/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    /** Dettaglio di un album con le foto */
+    get: operations['adminGetAlbum'];
+    /** Modifica un album */
+    put: operations['adminUpdateAlbum'];
+    post?: never;
+    /**
+     * Elimina un album (le immagini restano nella media library)
+     * @description 409 `in-use` se una voce di menu punta all'album.
+     */
+    delete: operations['adminDeleteAlbum'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/albums/{id}/photos': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Foto dell'album in ordine, didascalie e copertina (A10)
+     * @description Le immagini non elencate escono dall'album (restano nella media library). Copertina null = la prima foto.
+     */
+    put: operations['adminSaveAlbumPhotos'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/articles': {
     parameters: {
       query?: never;
@@ -1378,20 +1524,11 @@ export interface components {
       };
       meta: components['schemas']['ResolveMeta'];
     };
-    AlbumRef: {
-      id: number;
-      title: string;
-      slug: string;
-      url: components['schemas']['Url'];
-      /** Format: date */
-      event_date: string | null;
-      access: components['schemas']['Access'];
-    };
     ResolvedAlbumIndex: {
       /** @enum {string} */
       type: 'album_index';
       data: {
-        albums: components['schemas']['AlbumRef'][];
+        albums: components['schemas']['AlbumSummary'][];
       };
       meta: components['schemas']['ResolveMeta'];
     };
@@ -1399,17 +1536,7 @@ export interface components {
       /** @enum {string} */
       type: 'album';
       data: {
-        album: {
-          id: number;
-          title: string;
-          slug: string;
-          description_html: string;
-          /** Format: date */
-          event_date: string | null;
-          access: components['schemas']['Access'];
-          /** @description Foto dell'album (F3) */
-          photos: Record<string, never>[];
-        };
+        album: components['schemas']['Album'];
       };
       meta: components['schemas']['ResolveMeta'];
     };
@@ -1430,6 +1557,103 @@ export interface components {
       type: 'login' | 'password_reset';
       data: Record<string, never>;
       meta: components['schemas']['ResolveMeta'];
+    };
+    ImageVariant: {
+      width: number;
+      height: number;
+      /** @description Estensione => URL (relativo alla cartella di installazione), es. { jpg: "/media/2026/11/<uuid>/thumb.jpg", webp: "..." } */
+      urls: {
+        [key: string]: string;
+      };
+    };
+    Image: {
+      /** @description Id del media */
+      id: number;
+      alt: string;
+      width: number;
+      height: number;
+      /** @description original sempre; thumb sempre; medium e large solo se l'immagine è più grande (niente ingrandimenti) */
+      variants: {
+        original: components['schemas']['ImageVariant'];
+        thumb: components['schemas']['ImageVariant'];
+        medium?: components['schemas']['ImageVariant'];
+        large?: components['schemas']['ImageVariant'];
+      };
+    };
+    Media: components['schemas']['Image'] & {
+      original_name: string;
+      /** @enum {string} */
+      mime: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+      bytes: number;
+      /** @description URL dell'originale ricodificato */
+      url: string;
+      /** @description Valore per src nei contenuti HTML (relativo, es. media/2026/11/<uuid>/medium.jpg) */
+      html_src: string;
+      usage_count: number | null;
+      uploaded_by: number | null;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    MediaUsage: {
+      /** @enum {string} */
+      entity_type: 'article' | 'block' | 'settings' | 'album' | 'album_cover';
+      entity_id: number;
+      title: string;
+    };
+    MediaDetail: components['schemas']['Media'] & {
+      usages: components['schemas']['MediaUsage'][];
+    };
+    AlbumSummary: {
+      id: number;
+      title: string;
+      slug: components['schemas']['Slug'];
+      url: components['schemas']['Url'];
+      /** Format: date */
+      event_date: string | null;
+      access: components['schemas']['Access'];
+      photo_count: number;
+      cover: components['schemas']['Image'] | null;
+    };
+    Photo: {
+      /** @description Id della foto nell'album */
+      id: number;
+      media_id: number;
+      caption: string;
+      image: components['schemas']['Image'];
+    };
+    Album: components['schemas']['AlbumSummary'] & {
+      description_html: string;
+      photos: components['schemas']['Photo'][];
+    };
+    AdminAlbum: components['schemas']['AlbumSummary'] & {
+      description_html: string;
+      cover_media_id: number | null;
+      is_published: boolean;
+      ordering: number;
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      updated_at: string;
+    };
+    AdminAlbumDetail: components['schemas']['AdminAlbum'] & {
+      photos: (components['schemas']['Photo'] & {
+        media: components['schemas']['Media'];
+      })[];
+    };
+    AlbumInput: {
+      title: string;
+      /** @description Vuoto o assente = generato dal titolo (unico tra gli album) */
+      slug?: string;
+      /** @description Sanitizzato al salvataggio */
+      description_html?: string;
+      /** Format: date */
+      event_date?: string | null;
+      access?: components['schemas']['Access'];
+      /** @default true */
+      is_published: boolean;
+      ordering?: number;
     };
   };
   responses: {
@@ -2169,6 +2393,361 @@ export interface operations {
           };
         };
       };
+    };
+  };
+  listAlbums: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Album */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: components['schemas']['AlbumSummary'][];
+          };
+        };
+      };
+    };
+  };
+  getAlbum: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        slug: components['schemas']['Slug'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Album */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Album'];
+        };
+      };
+      401: components['responses']['Problem'];
+      404: components['responses']['Problem'];
+    };
+  };
+  adminListMedia: {
+    parameters: {
+      query?: {
+        /** @description Testo cercato nel nome originale e nell'alt */
+        q?: string;
+        /** @description Solo immagini non usate */
+        unused?: '1' | 'true';
+        page?: components['parameters']['Page'];
+        per_page?: components['parameters']['PerPage'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Pagina di immagini */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: components['schemas']['Media'][];
+            meta: components['schemas']['PageMeta'];
+          };
+        };
+      };
+      401: components['responses']['Problem'];
+      403: components['responses']['Problem'];
+    };
+  };
+  adminUploadMedia: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'multipart/form-data': {
+          /** Format: binary */
+          file: string;
+          alt?: string;
+          album_id?: number;
+        };
+      };
+    };
+    responses: {
+      /** @description Immagine caricata */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MediaDetail'];
+        };
+      };
+      401: components['responses']['Problem'];
+      403: components['responses']['Problem'];
+      422: components['responses']['ValidationProblem'];
+    };
+  };
+  adminGetMedia: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Immagine */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MediaDetail'];
+        };
+      };
+      404: components['responses']['Problem'];
+    };
+  };
+  adminUpdateMedia: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          alt?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Immagine aggiornata */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['MediaDetail'];
+        };
+      };
+      404: components['responses']['Problem'];
+      422: components['responses']['ValidationProblem'];
+    };
+  };
+  adminDeleteMedia: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Immagine eliminata */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components['responses']['Problem'];
+      409: components['responses']['Problem'];
+    };
+  };
+  adminListAlbums: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Album */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: components['schemas']['AdminAlbum'][];
+          };
+        };
+      };
+      401: components['responses']['Problem'];
+      403: components['responses']['Problem'];
+    };
+  };
+  adminCreateAlbum: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AlbumInput'];
+      };
+    };
+    responses: {
+      /** @description Album creato */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAlbumDetail'];
+        };
+      };
+      422: components['responses']['ValidationProblem'];
+    };
+  };
+  adminGetAlbum: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Album */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAlbumDetail'];
+        };
+      };
+      404: components['responses']['Problem'];
+    };
+  };
+  adminUpdateAlbum: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AlbumInput'];
+      };
+    };
+    responses: {
+      /** @description Album aggiornato */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAlbumDetail'];
+        };
+      };
+      404: components['responses']['Problem'];
+      422: components['responses']['ValidationProblem'];
+    };
+  };
+  adminDeleteAlbum: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Album eliminato */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components['responses']['Problem'];
+      409: components['responses']['Problem'];
+    };
+  };
+  adminSaveAlbumPhotos: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          photos: {
+            media_id: number;
+            caption?: string;
+          }[];
+          cover_media_id?: number | null;
+        };
+      };
+    };
+    responses: {
+      /** @description Album aggiornato */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminAlbumDetail'];
+        };
+      };
+      404: components['responses']['Problem'];
+      422: components['responses']['ValidationProblem'];
     };
   };
   adminListArticles: {

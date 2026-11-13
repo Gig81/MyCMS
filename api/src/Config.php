@@ -91,6 +91,20 @@ final readonly class Config
         return rtrim($path, '/');
     }
 
+    /**
+     * Cartella dei media caricati (M5): MEDIA_PATH se assoluto, altrimenti media/ nella cartella
+     * pubblica (accanto a index.php). I file sono serviti da Apache all'URL <prefisso>/media/.
+     */
+    public function mediaPath(string $publicPath): string
+    {
+        $path = $this->get('MEDIA_PATH');
+        if (!str_starts_with($path, '/') && preg_match('/^[A-Za-z]:[\\\\\/]/', $path) !== 1) {
+            $path = $publicPath . '/media';
+        }
+
+        return rtrim($path, '/');
+    }
+
     /** URL pubblico dell'installazione, sottocartella compresa e senza slash finale. */
     public function appUrl(): string
     {

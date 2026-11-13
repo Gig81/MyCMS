@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MyCms API
-  version: 0.2.0
+  version: 0.3.0
   description: |
     API JSON di MyCms (§7 del piano). I path sono relativi alla cartella di installazione
     (es. `/cartella/cms/api/...` se MyCms è in una sottocartella).
@@ -36,6 +36,8 @@ tags:
     description: Articoli, categorie, tag, menu e blocchi (A3–A8, A11), solo ruolo admin
   - name: Admin redirect
     description: Redirect e registro dei 404 (A13), solo ruolo admin
+  - name: Admin media
+    description: Media library e album (A9, A10), solo ruolo admin
   - name: Admin impostazioni
     description: Impostazioni del sito (A14, A17), solo ruolo admin
   - name: Admin utenti
@@ -578,6 +580,259 @@ paths:
                 properties:
                   data: { type: array, items: { $ref: '#/components/schemas/SearchResult' } }
                   meta: { $ref: '#/components/schemas/PageMeta' }
+
+  /api/albums:
+    get:
+      tags: [Sito]
+      summary: Indice degli album pubblicati con le copertine (P8)
+      operationId: listAlbums
+      responses:
+        '200':
+          description: Album
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AlbumSummary' } }
+
+  /api/albums/{slug}:
+    parameters:
+      - { name: slug, in: path, required: true, schema: { $ref: '#/components/schemas/Slug' } }
+    get:
+      tags: [Sito]
+      summary: Album con le foto (P9)
+      operationId: getAlbum
+      responses:
+        '200':
+          description: Album
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Album' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/media:
+    get:
+      tags: [Admin media]
+      summary: Media library, dal più recente (A9)
+      operationId: adminListMedia
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Testo cercato nel nome originale e nell'alt }
+        - { name: unused, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Solo immagini non usate }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina di immagini
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Media' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Admin media]
+      summary: Carica un'immagine (una per richiesta, M2)
+      description: |
+        JPEG, PNG, GIF o WebP riconosciuti dal contenuto, con estensione coerente; al massimo 15 MB e
+        2560 × 2560 pixel (il client ridimensiona prima). L'immagine viene ricodificata senza metadati,
+        con l'orientamento EXIF applicato; varianti thumb (400), medium (1024) e large (2048) nel formato
+        originale e in WebP, senza ingrandimenti. Con `album_id` la foto viene aggiunta in fondo all'album.
+        Memoria insufficiente: 422 `insufficient-memory`.
+      operationId: adminUploadMedia
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                alt: { type: string, maxLength: 500 }
+                album_id: { type: integer, minimum: 1 }
+      responses:
+        '201':
+          description: Immagine caricata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDetail' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/media/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin media]
+      summary: Dettaglio di un'immagine con gli utilizzi
+      operationId: adminGetMedia
+      responses:
+        '200':
+          description: Immagine
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDetail' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin media]
+      summary: Modifica il testo alternativo
+      operationId: adminUpdateMedia
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                alt: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Immagine aggiornata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MediaDetail' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin media]
+      summary: Elimina l'immagine e i suoi file (409 `in-use` se è usata)
+      operationId: adminDeleteMedia
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Immagine eliminata }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/albums:
+    get:
+      tags: [Admin media]
+      summary: Tutti gli album nell'ordine dell'indice
+      operationId: adminListAlbums
+      responses:
+        '200':
+          description: Album
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminAlbum' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Admin media]
+      summary: Crea un album
+      operationId: adminCreateAlbum
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlbumInput' }
+      responses:
+        '201':
+          description: Album creato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAlbumDetail' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/albums/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin media]
+      summary: Dettaglio di un album con le foto
+      operationId: adminGetAlbum
+      responses:
+        '200':
+          description: Album
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAlbumDetail' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin media]
+      summary: Modifica un album
+      operationId: adminUpdateAlbum
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AlbumInput' }
+      responses:
+        '200':
+          description: Album aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAlbumDetail' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin media]
+      summary: Elimina un album (le immagini restano nella media library)
+      description: 409 `in-use` se una voce di menu punta all'album.
+      operationId: adminDeleteAlbum
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Album eliminato }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/albums/{id}/photos:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Admin media]
+      summary: Foto dell'album in ordine, didascalie e copertina (A10)
+      description: Le immagini non elencate escono dall'album (restano nella media library). Copertina null = la prima foto.
+      operationId: adminSaveAlbumPhotos
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [photos]
+              properties:
+                photos:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    type: object
+                    required: [media_id]
+                    properties:
+                      media_id: { type: integer, minimum: 1 }
+                      caption: { type: string, maxLength: 500 }
+                cover_media_id: { type: [integer, 'null'], minimum: 1 }
+      responses:
+        '200':
+          description: Album aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminAlbumDetail' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
 
   /api/admin/articles:
     get:
@@ -2041,17 +2296,6 @@ components:
             meta: { $ref: '#/components/schemas/PageListMeta' }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
 
-    AlbumRef:
-      type: object
-      required: [id, title, slug, url, event_date, access]
-      properties:
-        id: { type: integer }
-        title: { type: string }
-        slug: { type: string }
-        url: { $ref: '#/components/schemas/Url' }
-        event_date: { type: [string, 'null'], format: date }
-        access: { $ref: '#/components/schemas/Access' }
-
     ResolvedAlbumIndex:
       type: object
       required: [type, data, meta]
@@ -2061,7 +2305,7 @@ components:
           type: object
           required: [albums]
           properties:
-            albums: { type: array, items: { $ref: '#/components/schemas/AlbumRef' } }
+            albums: { type: array, items: { $ref: '#/components/schemas/AlbumSummary' } }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
 
     ResolvedAlbum:
@@ -2073,17 +2317,7 @@ components:
           type: object
           required: [album]
           properties:
-            album:
-              type: object
-              required: [id, title, slug, description_html, event_date, access, photos]
-              properties:
-                id: { type: integer }
-                title: { type: string }
-                slug: { type: string }
-                description_html: { type: string }
-                event_date: { type: [string, 'null'], format: date }
-                access: { $ref: '#/components/schemas/Access' }
-                photos: { type: array, items: { type: object }, description: Foto dell'album (F3) }
+            album: { $ref: '#/components/schemas/Album' }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
 
     ResolvedContact:
@@ -2109,3 +2343,141 @@ components:
         type: { type: string, enum: [login, password_reset] }
         data: { type: object, maxProperties: 0 }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    # --- Media e album (F3) ------------------------------------------------------------------
+
+    ImageVariant:
+      type: object
+      required: [width, height, urls]
+      properties:
+        width: { type: integer }
+        height: { type: integer }
+        urls:
+          type: object
+          description: 'Estensione => URL (relativo alla cartella di installazione), es. { jpg: "/media/2026/11/<uuid>/thumb.jpg", webp: "..." }'
+          additionalProperties: { type: string }
+
+    Image:
+      type: object
+      required: [id, alt, width, height, variants]
+      properties:
+        id: { type: integer, description: Id del media }
+        alt: { type: string }
+        width: { type: integer }
+        height: { type: integer }
+        variants:
+          type: object
+          description: 'original sempre; thumb sempre; medium e large solo se l''immagine è più grande (niente ingrandimenti)'
+          required: [original, thumb]
+          properties:
+            original: { $ref: '#/components/schemas/ImageVariant' }
+            thumb: { $ref: '#/components/schemas/ImageVariant' }
+            medium: { $ref: '#/components/schemas/ImageVariant' }
+            large: { $ref: '#/components/schemas/ImageVariant' }
+
+    Media:
+      allOf:
+        - $ref: '#/components/schemas/Image'
+        - type: object
+          required: [original_name, mime, bytes, url, html_src, usage_count, uploaded_by, created_at, updated_at]
+          properties:
+            original_name: { type: string }
+            mime: { type: string, enum: [image/jpeg, image/png, image/gif, image/webp] }
+            bytes: { type: integer }
+            url: { type: string, description: URL dell'originale ricodificato }
+            html_src: { type: string, description: 'Valore per src nei contenuti HTML (relativo, es. media/2026/11/<uuid>/medium.jpg)' }
+            usage_count: { type: [integer, 'null'] }
+            uploaded_by: { type: [integer, 'null'] }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+
+    MediaUsage:
+      type: object
+      required: [entity_type, entity_id, title]
+      properties:
+        entity_type: { type: string, enum: [article, block, settings, album, album_cover] }
+        entity_id: { type: integer }
+        title: { type: string }
+
+    MediaDetail:
+      allOf:
+        - $ref: '#/components/schemas/Media'
+        - type: object
+          required: [usages]
+          properties:
+            usages: { type: array, items: { $ref: '#/components/schemas/MediaUsage' } }
+
+    AlbumSummary:
+      type: object
+      required: [id, title, slug, url, event_date, access, photo_count, cover]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        slug: { $ref: '#/components/schemas/Slug' }
+        url: { $ref: '#/components/schemas/Url' }
+        event_date: { type: [string, 'null'], format: date }
+        access: { $ref: '#/components/schemas/Access' }
+        photo_count: { type: integer }
+        cover:
+          oneOf:
+            - $ref: '#/components/schemas/Image'
+            - type: 'null'
+
+    Photo:
+      type: object
+      required: [id, media_id, caption, image]
+      properties:
+        id: { type: integer, description: Id della foto nell'album }
+        media_id: { type: integer }
+        caption: { type: string }
+        image: { $ref: '#/components/schemas/Image' }
+
+    Album:
+      allOf:
+        - $ref: '#/components/schemas/AlbumSummary'
+        - type: object
+          required: [description_html, photos]
+          properties:
+            description_html: { type: string }
+            photos: { type: array, items: { $ref: '#/components/schemas/Photo' } }
+
+    AdminAlbum:
+      allOf:
+        - $ref: '#/components/schemas/AlbumSummary'
+        - type: object
+          required: [description_html, cover_media_id, is_published, ordering, created_at, updated_at]
+          properties:
+            description_html: { type: string }
+            cover_media_id: { type: [integer, 'null'] }
+            is_published: { type: boolean }
+            ordering: { type: integer }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+
+    AdminAlbumDetail:
+      allOf:
+        - $ref: '#/components/schemas/AdminAlbum'
+        - type: object
+          required: [photos]
+          properties:
+            photos:
+              type: array
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/Photo'
+                  - type: object
+                    required: [media]
+                    properties:
+                      media: { $ref: '#/components/schemas/Media' }
+
+    AlbumInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        slug: { type: string, description: Vuoto o assente = generato dal titolo (unico tra gli album) }
+        description_html: { type: string, description: Sanitizzato al salvataggio }
+        event_date: { type: [string, 'null'], format: date }
+        access: { $ref: '#/components/schemas/Access' }
+        is_published: { type: boolean, default: true }
+        ordering: { type: integer, minimum: 0 }

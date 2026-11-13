@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyCms\Tests\Integration\Content;
 
 use MyCms\Tests\Support\ContentTestCase;
+use MyCms\Tests\Support\TestImages;
 use PHPUnit\Framework\Attributes\Test;
 
 final class BlocksAndSettingsTest extends ContentTestCase
@@ -53,12 +54,13 @@ final class BlocksAndSettingsTest extends ContentTestCase
         self::assertSame('MyCms', $defaults->json()['site.title']);
         self::assertSame(12, $defaults->json()['contact.retention_months']);
 
+        $mediaId = $this->upload('/api/admin/media', TestImages::create('jpeg', 600, 400, 'slide.jpg'))->assertStatus(201)->get('id');
         $updated = $this->request('PUT', '/api/admin/settings', [
             'site.title' => '  Il mio sito ',
             'content.iframe_hosts' => ['WWW.Example.org'],
             'site.footer_html' => '<p>Footer <iframe src="https://www.example.org/x"></iframe><iframe src="https://www.youtube.com/embed/y"></iframe></p>',
             'social.links' => [['network' => 'github', 'url' => 'https://github.com/esempio', 'label' => 'GitHub']],
-            'home.slides' => [['media_id' => 1, 'title' => 'Prima', 'link' => '/moto']],
+            'home.slides' => [['media_id' => $mediaId, 'title' => 'Prima', 'link' => '/moto']],
             'contact.retention_months' => 6,
         ])->assertStatus(200);
 

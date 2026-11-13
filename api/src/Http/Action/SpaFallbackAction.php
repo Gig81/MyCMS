@@ -52,6 +52,9 @@ final readonly class SpaFallbackAction
     {
         $base = htmlspecialchars($this->basePath->value, ENT_QUOTES, 'UTF-8');
         $html = str_replace(['"./assets/', "'./assets/"], ['"' . $base . '/assets/', "'" . $base . '/assets/'], $html);
+        // <base>: gli URL relativi dei contenuti HTML ("media/2026/...", "moto/viaggi") si risolvono
+        // rispetto alla cartella di installazione, a qualunque profondità sia la pagina.
+        $html = (string) preg_replace('/<head(\s[^>]*)?>/i', '$0<base href="' . $base . '/">', $html, 1);
 
         return str_replace('</head>', '<meta name="mycms-base" content="' . $base . '"></head>', $html);
     }

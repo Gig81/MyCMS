@@ -1,6 +1,6 @@
 # MyCms: specifiche e piano di sviluppo dell'MVP
 
-> Versione 0.5 · 2026-11-13 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti)
+> Versione 0.6 · 2026-11-13 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti); la 0.6 quelli di F3 (limiti degli upload, varianti, URL delle immagini nei contenuti)
 
 ## 1. Scopo e perimetro
 
@@ -135,7 +135,7 @@ Convenzioni:
 | `albums` | `title`, `slug`, `description_html`, `event_date` NULL, `cover_media_id` NULL, `access`, `is_published`, `ordering` | UNIQUE(`slug`) |
 | `album_photos` | `album_id`, `media_id`, `caption`, `ordering` | UNIQUE(`album_id`,`media_id`) |
 | `media` | `storage_path`, `original_name`, `mime`, `width`, `height`, `bytes`, `variants` JSON, `alt`, `uploaded_by` | — |
-| `media_usage` | `media_id`, `entity_type`, `entity_id` | Serve a bloccare l'eliminazione di media in uso |
+| `media_usage` | `media_id`, `entity_type`, `entity_id` | Serve a bloccare l'eliminazione di media in uso. Aggiornata a ogni salvataggio di articoli (immagini in `intro_html`/`body_html`), blocchi `html` e impostazioni (campi html e `home.slides`, `entity_id` 0). Foto e copertine degli album si ricavano direttamente da `album_photos` e `albums` |
 | `blocks` | `title`, `show_title`, `type` ENUM(`html`,`latest_articles`,`login`,`social_links`), `position` ENUM(`sidebar`,`footer`), `config` JSON, `content_html`, `is_published`, `ordering` | — |
 | `contact_messages` | `name`, `email`, `subject`, `message`, `ip`, `user_agent`, `status` ENUM(`new`,`read`,`archived`,`spam`), `mail_sent`, `created_at` | INDEX(`status`,`created_at`) |
 | `settings` | `key` (PK), `value` JSON | — |
@@ -205,12 +205,12 @@ Convenzioni:
 
 | ID | Requisito |
 |---|---|
-| M1 | Formati accettati: JPEG, PNG, GIF, WebP. Il tipo è verificato con `fileinfo` (MIME reale) e l'estensione deve essere coerente |
+| M1 | Formati accettati: JPEG, PNG, GIF, WebP. Il tipo è verificato con `fileinfo` (MIME reale) e l'estensione deve essere coerente. Al massimo 15 MB e 2560 × 2560 pixel (lato massimo 4096): oltre, 422 con l'invito a ridimensionare |
 | M2 | Il client ridimensiona prima dell'upload a **lato lungo ≤ 2560 px** (canvas). Upload **un file per richiesta**, con una coda di massimo 2 upload in parallelo |
 | M3 | Il server **ricodifica** sempre l'immagine con GD: rimuove i metadati, compresi gli EXIF GPS, e applica l'orientamento EXIF prima di eliminarlo |
-| M4 | Varianti generate: `thumb` 400 px, `medium` 1024 px, `large` 2048 px, ognuna in formato originale + **WebP**. Se la memoria non basta, l'errore è gestito e il client lo mostra |
+| M4 | Varianti generate: `thumb` 400 px, `medium` 1024 px, `large` 2048 px sul lato lungo, ognuna in formato originale + **WebP**, più l'originale ricodificato. Nessun ingrandimento: `medium` e `large` esistono solo se l'immagine è più grande (`thumb` sempre). Di una GIF animata resta il primo fotogramma. Prima di caricare l'immagine la memoria necessaria viene stimata: se non basta, 422 `insufficient-memory` (gestito, il client lo mostra). Misurato in F3: circa 70 MB di picco per una foto 2560 × 2560 |
 | M5 | Percorso: `media/YYYY/MM/<uuid>/<variante>.<ext>`. Nome file generato; nome originale salvato solo in DB |
-| M6 | Nella cartella `media/` non è possibile eseguire script (regola `.htaccess`) |
+| M6 | Nella cartella `media/` non è possibile eseguire script: l'applicazione vi scrive un `.htaccess` (se manca) che nega i file eseguibili e i file nascosti, risponde 404 ai file mancanti senza passare da `index.php` e imposta la cache di 30 giorni con `mod_expires` |
 
 ### 6.4 Inizializzazione: creazione del primo admin
 
@@ -235,7 +235,7 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | POST | `/api/articles/{id}/hit` | Incremento delle visite (idempotente per sessione) |
 | GET | `/api/categories/{id}` | — |
 | GET | `/api/tags/{slug}` | — |
-| GET | `/api/albums` | — |
+| GET | `/api/albums` | Album pubblicati con copertina (`{ data }`) |
 | GET | `/api/albums/{slug}` | — |
 | GET | `/api/search?q=` | — |
 | GET | `/api/contact/form-token` | Timestamp firmato per l'anti-spam |
@@ -261,9 +261,9 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | PUT | `/api/admin/categories/tree` |
 | PUT | `/api/admin/menu-items/tree` (riordino e spostamento in blocco) |
 | POST | `/api/admin/tags/{id}/merge` |
-| POST, GET | `/api/admin/media` |
+| POST, GET | `/api/admin/media` (POST `multipart/form-data`: `file`, `alt`, `album_id` facoltativo per aggiungere la foto in fondo a un album; GET con `q` e `unused=1`) |
 | GET, PUT, DELETE | `/api/admin/media/{id}` |
-| PUT | `/api/admin/albums/{id}/photos` (ordine, didascalie, copertina) |
+| PUT | `/api/admin/albums/{id}/photos` (elenco completo delle foto in ordine con le didascalie, e copertina; le immagini non elencate escono dall'album ma restano nella media library) |
 | POST | `/api/admin/redirects/import` (corpo `text/csv` o JSON `{ csv }`) |
 | GET | `/api/admin/not-found` |
 | GET, PUT | `/api/admin/settings` (PUT parziale: solo le chiavi indicate) |
@@ -305,6 +305,7 @@ Regole:
 - i path salvati nel DB (`categories.path`, `menu_items.path`, `redirects.source_path`/`target_path`, `not_found_log.path`) **non** includono il prefisso: il backend lo toglie in ingresso e lo aggiunge in uscita;
 - la regola "tutto minuscolo" vale per la parte dopo il prefisso, che può contenere maiuscole;
 - la build di Vite usa asset relativi, che la shell rende assoluti sotto il prefisso. Il prefisso arriva alla SPA nel meta `mycms-base` e lo usano il router e il client API;
+- la shell dichiara `<base href="<prefisso>/">`: nei campi `*_html` immagini e link interni si salvano con URL relativi alla cartella di installazione (`media/2026/11/<uuid>/medium.jpg`, `moto/viaggi`), validi a qualunque profondità della pagina e dopo uno spostamento dell'installazione. Le API restituiscono gli URL delle immagini come gli altri (`/media/...`, senza prefisso) e, per l'editor, `html_src` nella forma relativa;
 - `APP_URL` contiene il prefisso (es. `https://www.example.com/cartella/cms`) e serve per gli URL assoluti (canonical, sitemap, OG, email);
 - la home è `<prefisso>/`: la richiesta senza slash finale viene reindirizzata da Apache (`DirectorySlash`). Da verificare in F4 che il redirect usi lo schema `https` del proxy.
 
@@ -433,12 +434,12 @@ MEDIA_PATH=          # default <public>/media
 ## 11. Sviluppo locale e qualità
 
 - **Docker Compose:**
-  - `php:8.4-apache` con `mod_rewrite` e le stesse estensioni della produzione (§3), senza Imagick né APCu;
+  - `php:8.4-apache` con `mod_rewrite`, `mod_expires` e le stesse estensioni della produzione (§3), senza `mod_headers`, Imagick né APCu;
   - `mysql:8.0`;
   - `node:22` (Vite dev server con proxy `/api`);
   - `mailpit`.
 - **Simulazione del proxy in locale:** l'immagine PHP può girare in modalità FastCGI/CGI per riprodurre il SAPI di produzione, con un header `X-Forwarded-Proto` iniettato dal proxy di Vite.
-- **Seed:** `bin/mycms seed:demo [--fresh]` crea categorie su 2 livelli, circa 30 articoli (con tabelle, immagini e iframe consentiti), tag, menu con tutti i tipi di voce, 3 album con 20 foto generate, blocchi e impostazioni. In F2 mancano album, foto e immagini, che arrivano con la media library (F3).
+- **Seed:** `bin/mycms seed:demo [--fresh]` crea categorie su 2 livelli, circa 30 articoli (con tabelle, immagini e iframe consentiti), tag, menu con tutti i tipi di voce, 3 album con 20 foto generate, blocchi e impostazioni (con le slide della home).
 - **Test backend:**
   - unit (dominio, sanitizer, generazione di slug e path);
   - integrazione su un DB MySQL reale ricreato dalle migrazioni (repository, API, permessi, CSRF, rate limit, upload).

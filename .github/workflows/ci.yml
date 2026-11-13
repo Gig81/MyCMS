@@ -93,8 +93,9 @@ jobs:
       - name: Avvio di PHP + MySQL
         run: |
           cp .env.example .env
-          # storage/ deve essere scrivibile da www-data nel container (log, cache)
+          # storage/ e media/ devono essere scrivibili da www-data nel container (log, cache, upload)
           chmod -R a+rwX storage
+          mkdir -p api/public/media && chmod a+rwX api/public/media
           docker compose build php
           docker compose run --rm --no-deps -w /var/www/html/api php composer install --no-interaction --no-progress
           docker compose up -d --wait php mysql

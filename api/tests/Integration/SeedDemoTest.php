@@ -18,8 +18,8 @@ final class SeedDemoTest extends IntegrationTestCase
         self::assertSame(0, $tester->execute([]), $tester->getDisplay());
 
         self::assertGreaterThanOrEqual(25, $this->db()->fetchValue('SELECT COUNT(*) FROM articles'));
-        self::assertSame(['home', 'article', 'category_blog', 'category_list', 'album_index', 'tag', 'contact', 'external_url'], array_values(array_unique(array_column(
-            $this->db()->fetchAll('SELECT type FROM menu_items ORDER BY FIELD(type, "home", "article", "category_blog", "category_list", "album_index", "tag", "contact", "external_url")'),
+        self::assertSame(['home', 'article', 'category_blog', 'category_list', 'album_index', 'album', 'tag', 'contact', 'external_url'], array_values(array_unique(array_column(
+            $this->db()->fetchAll('SELECT type FROM menu_items ORDER BY FIELD(type, "home", "article", "category_blog", "category_list", "album_index", "album", "tag", "contact", "external_url")'),
             'type',
         ))));
 

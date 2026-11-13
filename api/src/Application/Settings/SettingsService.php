@@ -6,8 +6,10 @@ namespace MyCms\Application\Settings;
 
 use MyCms\Application\Content\ContentChanges;
 use MyCms\Application\Exception\ValidationException;
+use MyCms\Application\Media\MediaUsageTracker;
 use MyCms\Domain\Clock;
 use MyCms\Infrastructure\Html\HtmlSanitizer;
+use MyCms\Infrastructure\Persistence\MediaRepository;
 use MyCms\Infrastructure\Persistence\SettingsRepository;
 
 /**
@@ -27,6 +29,8 @@ final readonly class SettingsService
         private SettingsRepository $repository,
         private HtmlSanitizer $sanitizer,
         private ContentChanges $changes,
+        private MediaUsageTracker $usage,
+        private MediaRepository $media,
         private Clock $clock,
     ) {}
 
@@ -49,6 +53,12 @@ final readonly class SettingsService
                 $errors += $e->errors;
             }
         }
+        if (isset($values['home.slides']) && \is_array($values['home.slides'])) {
+            $ids = array_column($values['home.slides'], 'media_id');
+            if (\count($this->media->findMany($ids)) !== \count(array_unique($ids))) {
+                $errors['home.slides'] = 'Una o più immagini delle slide non esistono.';
+            }
+        }
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
@@ -69,12 +79,28 @@ final readonly class SettingsService
                 foreach ($values as $key => $value) {
                     $this->repository->save($key, $value, $this->clock->now());
                 }
+                $this->syncMediaUsage();
 
                 return 0;
             });
         }
 
         return $this->settings->all();
+    }
+
+    /** Immagini usate dalle impostazioni: nei campi html e nelle slide della home. */
+    private function syncMediaUsage(): void
+    {
+        $stored = $this->repository->all();
+        $html = '';
+        foreach ($stored as $key => $value) {
+            if (str_ends_with($key, '_html') && \is_string($value)) {
+                $html .= $value;
+            }
+        }
+        $slides = \is_array($stored['home.slides'] ?? null) ? $stored['home.slides'] : [];
+        $ids = array_values(array_filter(array_map(static fn($s): mixed => \is_array($s) ? ($s['media_id'] ?? null) : null, $slides), \is_int(...)));
+        $this->usage->sync('settings', MediaUsageTracker::SETTINGS_ENTITY_ID, $html, $ids);
     }
 
     private function normalize(string $key, mixed $value): mixed

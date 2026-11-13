@@ -26,6 +26,7 @@ use RuntimeException;
 use Slim\App;
 use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Factory\StreamFactory;
+use Slim\Psr7\UploadedFile;
 
 /**
  * Base dei test di integrazione: girano su un MySQL reale (database <DB_NAME>_test, oppure
@@ -75,6 +76,20 @@ abstract class IntegrationTestCase extends TestCase
         foreach (glob($this->config->storagePath() . '/cache/content-*.cache') ?: [] as $file) {
             @unlink($file);
         }
+        self::removeDirectory($this->config->get('MEDIA_PATH'));
+    }
+
+    private static function removeDirectory(string $dir): void
+    {
+        if ($dir === '' || !is_dir($dir) || !str_starts_with($dir, sys_get_temp_dir())) {
+            return;
+        }
+        $items = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS), \RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($items as $item) {
+            \assert($item instanceof \SplFileInfo);
+            $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+        }
+        @rmdir($dir);
     }
 
     /**
@@ -133,6 +148,36 @@ abstract class IntegrationTestCase extends TestCase
         }
 
         return $result;
+    }
+
+    /**
+     * POST multipart con un file (come l'upload della media library) e campi di testo.
+     *
+     * @param array<string, string> $fields
+     */
+    protected function upload(string $path, string $file, ?string $clientName = null, array $fields = [], int $error = UPLOAD_ERR_OK): TestResponse
+    {
+        $serverParams = $this->server;
+        $request = (new ServerRequestFactory())->createServerRequest('POST', $this->basePath . $path, $serverParams)
+            ->withUploadedFiles(['file' => new UploadedFile($file, $clientName ?? basename($file), null, (int) @filesize($file), $error)])
+            ->withParsedBody($fields);
+        if ($this->csrfToken !== null) {
+            $request = $request->withHeader('X-CSRF-Token', $this->csrfToken);
+        }
+        if ($this->cookies !== []) {
+            $request = $request->withCookieParams($this->cookies);
+        }
+        $response = $this->app()->handle($request);
+        OpenApiContract::assertResponse('POST', $path, $response);
+        $this->storeCookies($response->getHeader('Set-Cookie'));
+
+        return new TestResponse($response);
+    }
+
+    /** Cartella dei media dei test (MEDIA_PATH). */
+    protected function mediaPath(): string
+    {
+        return $this->config->get('MEDIA_PATH');
     }
 
     /** Ottiene il token CSRF come farebbe la SPA prima del login. */
@@ -252,6 +297,7 @@ abstract class IntegrationTestCase extends TestCase
             'SESSION_NAME' => 'mycms_sid',
             'SETUP_TOKEN' => '',
             'STORAGE_PATH' => sys_get_temp_dir() . '/mycms-test-storage',
+            'MEDIA_PATH' => sys_get_temp_dir() . '/mycms-test-media',
         ]);
     }
 

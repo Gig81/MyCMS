@@ -11,7 +11,9 @@ RUN apt-get update \
     && docker-php-ext-install -j"$(nproc)" pdo_mysql gd intl zip exif opcache \
     && rm -rf /var/lib/apt/lists/*
 
-RUN a2enmod rewrite headers
+# Stessi moduli Apache della produzione (§3): mod_rewrite e mod_expires; mod_headers assente
+# (gli header si impostano da PHP), quindi disattivato anche qui per non nascondere errori.
+RUN a2enmod rewrite expires && (a2dismod -f headers || true)
 
 # Porta 8081: l'app servita in una sottocartella (vedi vhost.conf)
 RUN echo "Listen 8081" >> /etc/apache2/ports.conf \

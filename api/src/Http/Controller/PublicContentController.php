@@ -6,11 +6,14 @@ namespace MyCms\Http\Controller;
 
 use MyCms\Application\Exception\ApiException;
 use MyCms\Application\Site\ContentIndex;
+use MyCms\Application\Site\PublicAlbums;
 use MyCms\Application\Site\PublicArticles;
 use MyCms\Domain\Content\Article;
+use MyCms\Domain\Media\Album;
 use MyCms\Http\Json;
 use MyCms\Http\Pagination;
 use MyCms\Http\Presenter\ContentPresenter;
+use MyCms\Http\Presenter\MediaPresenter;
 use MyCms\Infrastructure\Persistence\ArticleRepository;
 use MyCms\Infrastructure\Persistence\TagRepository;
 use Psr\Http\Message\ResponseInterface as Response;
@@ -33,6 +36,8 @@ final readonly class PublicContentController
         private TagRepository $tags,
         private ContentIndex $index,
         private ContentPresenter $presenter,
+        private PublicAlbums $albums,
+        private MediaPresenter $mediaPresenter,
     ) {}
 
     /** GET /api/articles?category=&tag=&featured=&page= */
@@ -135,6 +140,30 @@ final readonly class PublicContentController
             $pagination,
             $total,
         );
+    }
+
+    /** GET /api/albums: indice degli album con le copertine (P8). */
+    public function albums(Request $request, Response $response): Response
+    {
+        [$albums, $covers] = $this->albums->index(self::currentUser($request) !== null);
+
+        return Json::respond($response, ['data' => array_map(fn(Album $a): array => $this->mediaPresenter->albumSummary($a, $covers), $albums)]);
+    }
+
+    /**
+     * GET /api/albums/{slug}: album con le foto (P9).
+     *
+     * @param array<string, mixed> $args
+     */
+    public function album(Request $request, Response $response, array $args): Response
+    {
+        $slug = \is_string($args['slug'] ?? null) ? $args['slug'] : '';
+        [$album, $photos, $denial] = $this->albums->find(null, $slug, self::currentUser($request) !== null);
+        if ($album === null) {
+            throw $denial === 'login-required' ? ApiException::loginRequired() : ApiException::notFound('Album non trovato.');
+        }
+
+        return Json::respond($response, $this->mediaPresenter->album($album, $photos));
     }
 
     private function visibleArticle(Request $request, int $id): Article
