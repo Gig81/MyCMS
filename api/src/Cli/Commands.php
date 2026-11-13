@@ -12,5 +12,6 @@ final class Commands
         KeyGenerateCommand::class,
         BackupDbCommand::class,
         MaintenanceRunCommand::class,
+        SeedDemoCommand::class,
     ];
 }

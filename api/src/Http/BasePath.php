@@ -6,7 +6,7 @@ namespace MyCms\Http;
 
 /**
  * Prefisso URL sotto cui è installata l'applicazione: "" alla radice del dominio,
- * "/Pubblica/CMS" in una sottocartella (§8).
+ * "/Cartella/Cms" in una sottocartella (§8).
  *
  * Si ricava a runtime dalla posizione di index.php, così lo stesso pacchetto funziona in
  * qualunque cartella. I path salvati nel DB (categorie, menu, redirect) non lo includono.
@@ -29,7 +29,7 @@ final readonly class BasePath
         return new self($path === '' || $path === '.' ? '' : '/' . ltrim($path, '/'));
     }
 
-    /** Toglie il prefisso da un path di richiesta: "/Pubblica/CMS/moto" → "/moto". */
+    /** Toglie il prefisso da un path di richiesta: "/Cartella/Cms/moto" → "/moto". */
     public function strip(string $path): string
     {
         if ($this->value !== '' && ($path === $this->value || str_starts_with($path, $this->value . '/'))) {
@@ -39,7 +39,7 @@ final readonly class BasePath
         return $path === '' ? '/' : $path;
     }
 
-    /** Aggiunge il prefisso a un path dell'applicazione: "/moto" → "/Pubblica/CMS/moto". */
+    /** Aggiunge il prefisso a un path dell'applicazione: "/moto" → "/Cartella/Cms/moto". */
     public function prefix(string $path): string
     {
         return $this->value . '/' . ltrim($path, '/');

@@ -2,7 +2,7 @@
 
 CMS per un sito personale di contenuti: applicazione React (sito pubblico + pannello di amministrazione), backend PHP solo API e database MySQL.
 
-> **Stato:** fasi F0 (fondamenta) e F1 (nucleo backend) completate. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
+> **Stato:** fasi F0 (fondamenta), F1 (nucleo backend) e F2 (contenuti, solo API) completate. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
 
 ## Funzionalità dell'MVP
 
@@ -85,7 +85,14 @@ docker compose exec -w /var/www/html/api php php bin/mycms admin:create
 
 In produzione, senza SSH, si usa il setup web: si imposta `SETUP_TOKEN` nel `.env` e si chiama `POST /api/setup`, che applica le migrazioni su un DB vuoto e crea il primo admin (la pagina `/setup` arriva con il pannello di amministrazione).
 
-I dati di esempio si generano con `docker compose exec php api/bin/mycms seed:demo` (disponibile dalla fase F2).
+I dati di esempio (categorie, articoli, tag, menu, blocchi, impostazioni e redirect inventati) si generano con:
+
+```bash
+docker compose exec -w /var/www/html/api php php bin/mycms seed:demo           # su un DB senza contenuti
+docker compose exec -w /var/www/html/api php php bin/mycms seed:demo --fresh   # elimina e ricrea i contenuti (non gli utenti)
+```
+
+I tipi TypeScript delle API si rigenerano da `api/openapi.yaml` con `docker compose exec node npm run api:types`.
 
 ## Verifica dell'hosting
 

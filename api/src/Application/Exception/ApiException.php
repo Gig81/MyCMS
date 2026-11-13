@@ -39,6 +39,12 @@ class ApiException extends RuntimeException
         return new self(401, 'unauthorized', 'Autenticazione richiesta', $detail);
     }
 
+    /** Contenuto riservato agli utenti registrati, richiesto da un visitatore anonimo (P11). */
+    public static function loginRequired(): self
+    {
+        return new self(401, 'login-required', 'Accesso richiesto', 'Il contenuto è riservato agli utenti registrati.');
+    }
+
     public static function forbidden(string $type = 'forbidden', string $detail = ''): self
     {
         return new self(403, $type, 'Accesso negato', $detail);

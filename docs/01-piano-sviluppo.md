@@ -1,6 +1,6 @@
 # MyCms: specifiche e piano di sviluppo dell'MVP
 
-> Versione 0.4 · 2026-11-12 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione)
+> Versione 0.5 · 2026-11-13 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti)
 
 ## 1. Scopo e perimetro
 
@@ -41,7 +41,7 @@ Fuori perimetro: vedi §14.
 | Elemento | Valore | Conseguenza per MyCms |
 |---|---|---|
 | Server | Hosting condiviso, Debian 12, **Apache** | Routing tramite `.htaccess`: **verificato in F0**, `mod_rewrite` e `Require all denied` funzionano. **`mod_headers` non disponibile**: gli header si impostano da PHP (§9.1) |
-| PHP | **8.4.27**, SAPI **CGI/FastCGI**. OPcache **non attivo** (verifica F0) | `.user.ini` applicato (verificato). Senza OPcache ogni richiesta ricompila il codice: il TTFB < 300 ms (§9.2) va misurato in staging, ed è da chiedere al provider se OPcache si può attivare |
+| PHP | **8.4.27**, SAPI **CGI/FastCGI**. OPcache **non attivo** (verifica F0) | `.user.ini` applicato (verificato). Senza OPcache ogni richiesta ricompila il codice: il TTFB < 300 ms (§9.2) va misurato in staging. OPcache non si può far attivare dal provider: è un vincolo accettato, che spinge a tenere leggero il bootstrap; in F6 si valuta la compilazione del container PHP-DI in `storage/cache` se il TTFB misurato lo richiede |
 | Estensioni disponibili | `pdo_mysql`, `gd` (con WebP/AVIF), `intl`, `mbstring`, `fileinfo`, `exif`, `sodium`, `curl`, `zip`, `openssl`, `pdo_sqlite` | Nessuna estensione aggiuntiva richiesta. **Niente** Imagick, APCu o Redis |
 | Limiti PHP | `memory_limit` 256M, `upload_max_filesize`/`post_max_size` 32M, `max_file_uploads` 20, `max_execution_time` 120 s | Upload di una foto per richiesta. Ridimensionamento lato client prima dell'upload (§6.3) |
 | Limiti di CPU dell'hosting | Variabili `MAX_CPS`, `SEC_CPS`, `LOCK_CPS`, `AVG_LIMIT` | Niente elaborazioni lunghe in una singola richiesta. Varianti delle immagini generate a una a una |
@@ -143,6 +143,8 @@ Convenzioni:
 | `not_found_log` | `path`, `referer`, `hits`, `first_seen_at`, `last_seen_at` | UNIQUE(`path`) |
 | `audit_log` | `user_id`, `action`, `entity_type`, `entity_id`, `created_at` | — |
 
+**Regole delle voci di menu:** `path` = path del genitore + slug; la home ha path vuoto (una sola, al primo livello, con `target_id` facoltativo: l'articolo mostrato in home); i link esterni non hanno path. Al massimo 3 livelli. Un path non può iniziare con un segmento riservato (`api`, `admin`, `assets`, `media`, `setup`, `articolo`, `categoria`, `tag`, `album`, `cerca`, `accedi`, `contatti`, ...), salvo le voci `album_index` su `/album` e `contact` su `/contatti`. Eliminare una voce con sottovoci, o un contenuto usato da una voce (categoria, articolo, tag), dà 409.
+
 **Chiavi di `settings` nell'MVP:**
 - `site.title`, `site.tagline`, `site.footer_html`;
 - `home.slides` (array di {media_id, title, link});
@@ -227,8 +229,8 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | Metodo | Endpoint | Descrizione |
 |---|---|---|
 | GET | `/api/site` | Impostazioni pubbliche, menu, blocchi, utente corrente |
-| GET | `/api/resolve?path=` | `{ type, data }` per qualunque path pubblico, oppure `{ redirect }`, oppure 404 |
-| GET | `/api/articles` | Filtri `category`, `tag`, `featured`, `page` |
+| GET | `/api/resolve?path=` | `{ type, data, meta }` per qualunque path pubblico, oppure `{ redirect: { location, status } }` (forma non canonica o regola di `redirects`), oppure problem+json 404, 401 (`login-required`) o 410. Gli altri parametri (`page`, `q`) sono quelli della pagina. `meta` contiene title, description, canonical e robots per la shell (§9.3) |
+| GET | `/api/articles` | Filtri `category` (id, sottocategorie comprese), `tag` (slug), `featured`, `page` |
 | GET | `/api/articles/{id}` | — |
 | POST | `/api/articles/{id}/hit` | Incremento delle visite (idempotente per sessione) |
 | GET | `/api/categories/{id}` | — |
@@ -253,8 +255,8 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | Metodo | Endpoint |
 |---|---|
 | GET, POST | `/api/admin/{articles,categories,tags,menu-items,albums,blocks,users,redirects}` |
-| GET, PUT, DELETE | `/api/admin/{risorsa}/{id}` |
-| POST | `/api/admin/articles/{id}/restore` |
+| GET, PUT, DELETE | `/api/admin/{risorsa}/{id}` (per gli articoli DELETE sposta nel cestino; `?permanent=1` elimina definitivamente un articolo già nel cestino) |
+| POST | `/api/admin/articles/{id}/restore` (torna in bozza) |
 | POST | `/api/admin/articles/{id}/duplicate` |
 | PUT | `/api/admin/categories/tree` |
 | PUT | `/api/admin/menu-items/tree` (riordino e spostamento in blocco) |
@@ -262,9 +264,9 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | POST, GET | `/api/admin/media` |
 | GET, PUT, DELETE | `/api/admin/media/{id}` |
 | PUT | `/api/admin/albums/{id}/photos` (ordine, didascalie, copertina) |
-| POST | `/api/admin/redirects/import` |
+| POST | `/api/admin/redirects/import` (corpo `text/csv` o JSON `{ csv }`) |
 | GET | `/api/admin/not-found` |
-| GET, PUT | `/api/admin/settings` |
+| GET, PUT | `/api/admin/settings` (PUT parziale: solo le chiavi indicate) |
 | GET | `/api/admin/audit-log` |
 | GET | `/api/admin/contact-messages` |
 | GET, PUT, DELETE | `/api/admin/contact-messages/{id}` |
@@ -272,17 +274,21 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | GET | `/api/admin/system/migrations` |
 | POST | `/api/admin/system/migrate` |
 
-I tipi TypeScript del client vengono generati da uno schema **OpenAPI 3.1** mantenuto nel backend (`api/openapi.yaml`). La CI verifica che lo schema e le risposte reali coincidano nei test di integrazione.
+I tipi TypeScript del client vengono generati da uno schema **OpenAPI 3.1** mantenuto nel backend (`api/openapi.yaml`) con `npm run api:types` (`web/src/shared/api-types.ts`; la CI verifica che il file sia aggiornato). I test di integrazione validano ogni risposta di successo contro lo schema e ogni errore come problem+json.
+
+Gli elenchi admin di categorie, voci di menu e blocchi non sono paginati (`{ data }`): servono interi agli editor ad albero.
 
 ## 8. URL e routing
 
 | Contenuto | Forma dell'URL |
 |---|---|
 | Voce di menu | `/<path della voce>` (es. `/moto/viaggi`) |
-| Articolo raggiunto da una voce di categoria | `/<path voce categoria>/<slug articolo>` |
+| Articolo raggiunto da una voce di categoria | `/<path voce categoria>/<slug articolo>`; se l'articolo è in una sottocategoria: `/<path voce categoria>/<path relativo della sottocategoria>/<slug articolo>` |
+| Sottocategoria di una categoria con voce di menu | `/<path voce categoria>/<path relativo della sottocategoria>` |
 | Articolo senza voce di menu | `/articolo/<id>-<slug>` (canonical) |
 | Categoria senza voce di menu | `/categoria/<path categoria>` |
 | Tag | `/tag/<slug>` |
+| Indice degli album senza voce di menu | `/album` |
 | Album senza voce di menu | `/album/<slug>` |
 | Ricerca | `/cerca?q=` |
 | Login | `/accedi` |
@@ -302,7 +308,11 @@ Regole:
 - `APP_URL` contiene il prefisso (es. `https://www.example.com/cartella/cms`) e serve per gli URL assoluti (canonical, sitemap, OG, email);
 - la home è `<prefisso>/`: la richiesta senza slash finale viene reindirizzata da Apache (`DirectorySlash`). Da verificare in F4 che il redirect usi lo schema `https` del proxy.
 
-**Canonical:** per ogni contenuto c'è un solo URL canonico (la voce di menu più specifica). Le altre forme rispondono con un 301 verso il canonico.
+**Canonical:** per ogni contenuto c'è un solo URL canonico (la voce di menu più specifica). Le altre forme rispondono con un 301 verso il canonico. Ordine: voce che punta al contenuto; per articoli e categorie, la voce della categoria o dell'antenato più vicino seguita dal path relativo; altrimenti la forma fissa. Si considerano solo le voci pubblicate (con tutti gli antenati pubblicati).
+
+**Risoluzione** (`GET /api/resolve`, poi lo ShellRenderer): (1) path non normalizzato (maiuscole, slash finale o doppi) → 301 alla forma normalizzata; (2) regole di `redirects` (P14: quelle con query string vincono su quella senza, e tra loro vince quella con più parametri); (3) forme fisse o voce di menu con il prefisso più lungo; (4) path diverso dal canonico → 301; (5) altrimenti 404, registrato in `not_found_log`. Menu e categorie vengono dalla cache dei contenuti, quindi per un articolo bastano le query su redirect, articolo e tag.
+
+**Visibilità:** un articolo è visibile se pubblicato con data raggiunta e se la sua categoria e tutti gli antenati sono pubblicati. L'accesso effettivo è il più restrittivo tra articolo e categorie; un contenuto `registered` richiesto da un ospite dà 401.
 
 ## 9. Requisiti non funzionali
 
@@ -347,7 +357,7 @@ Regole:
 
 ### 9.2 Prestazioni
 
-- **TTFB** della shell < 300 ms, al massimo 4 query per la risoluzione di un path.
+- **TTFB** della shell < 300 ms, al massimo 4 query per la risoluzione di un path (verificato da un test per gli articoli). Gli elenchi paginati (blog di categoria, tag, ricerca) aggiungono il conteggio e la pagina.
 - **Frontend:**
   - JS iniziale del sito pubblico < 150 KB gzip;
   - admin in un chunk separato;
@@ -355,10 +365,10 @@ Regole:
 - **Cache HTTP:**
   - asset con hash nel nome → `Cache-Control: public, max-age=31536000, immutable`;
   - media → 30 giorni;
-  - senza `mod_headers` la cache dei file statici dipende da `mod_expires` (verifica in corso); se manca, gli asset restano con la cache euristica del browser;
+  - senza `mod_headers` la cache dei file statici si imposta con `mod_expires` (presente, verificato), tramite `ExpiresByType`/`ExpiresDefault` negli `.htaccess` di `assets/` (1 anno) e `media/` (30 giorni); `immutable` non è ottenibile senza `mod_headers`;
   - API pubbliche → `ETag` + `max-age=60`;
   - API admin → `no-store`.
-- **Cache applicativa** su file (`storage/cache`) per menu, impostazioni e blocchi, invalidata a ogni modifica admin.
+- **Cache applicativa** su file (`storage/cache`) per menu, categorie, impostazioni e blocchi, svuotata dopo ogni modifica admin ai contenuti (dopo il commit) e comunque dopo un giorno dalla manutenzione.
 - **Lighthouse** (mobile) ≥ 90 per Performance, Accessibilità, Best Practices e SEO su home, articolo e album.
 
 ### 9.3 SEO
@@ -390,6 +400,7 @@ Regole:
 - Gli errori 5xx restituiscono un problem+json generico, con un `trace_id` riportato nel log.
 - **Manutenzione senza cron**, eseguita al più una volta l'ora in coda a una richiesta:
   - pulizia di sessioni, `login_attempts` e token scaduti;
+  - eliminazione delle voci di `not_found_log` non viste da 90 giorni;
   - pulizia della cache.
 - `bin/mycms backup:db` produce un dump SQL dello schema (uso locale o via CI).
 
@@ -427,7 +438,7 @@ MEDIA_PATH=          # default <public>/media
   - `node:22` (Vite dev server con proxy `/api`);
   - `mailpit`.
 - **Simulazione del proxy in locale:** l'immagine PHP può girare in modalità FastCGI/CGI per riprodurre il SAPI di produzione, con un header `X-Forwarded-Proto` iniettato dal proxy di Vite.
-- **Seed:** `bin/mycms seed:demo` crea categorie su 2 livelli, circa 30 articoli (con tabelle, immagini e iframe consentiti), tag, menu con tutti i tipi di voce, 3 album con 20 foto generate, blocchi e impostazioni.
+- **Seed:** `bin/mycms seed:demo [--fresh]` crea categorie su 2 livelli, circa 30 articoli (con tabelle, immagini e iframe consentiti), tag, menu con tutti i tipi di voce, 3 album con 20 foto generate, blocchi e impostazioni. In F2 mancano album, foto e immagini, che arrivano con la media library (F3).
 - **Test backend:**
   - unit (dominio, sanitizer, generazione di slug e path);
   - integrazione su un DB MySQL reale ricreato dalle migrazioni (repository, API, permessi, CSRF, rate limit, upload).

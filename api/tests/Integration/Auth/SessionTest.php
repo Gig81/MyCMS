@@ -55,11 +55,11 @@ final class SessionTest extends IntegrationTestCase
     #[Test]
     public function inSottocartellaIlCookieValeSoloPerLaCartella(): void
     {
-        $this->withBasePath('/Pubblica/CMS');
+        $this->withBasePath('/Cartella/Cms');
 
         $response = $this->request('GET', '/api/auth/csrf')->assertStatus(200);
 
-        self::assertStringContainsString('Path=/Pubblica/CMS/', $response->header('Set-Cookie'));
+        self::assertStringContainsString('Path=/Cartella/Cms/', $response->header('Set-Cookie'));
     }
 
     #[Test]

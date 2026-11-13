@@ -66,6 +66,8 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm ci
+      - name: Tipi TypeScript allineati a api/openapi.yaml
+        run: npm run api:types && git diff --exit-code src/shared/api-types.ts
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test

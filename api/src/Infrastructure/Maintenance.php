@@ -24,6 +24,7 @@ final readonly class Maintenance
 {
     public const INTERVAL = 3600;
     private const DEFAULT_RETENTION_MONTHS = 12;
+    public const NOT_FOUND_RETENTION_DAYS = 90;
 
     public function __construct(
         private Config $config,
@@ -80,6 +81,11 @@ final readonly class Maintenance
                 'DELETE FROM contact_messages WHERE created_at < ?',
                 [Dates::toDb($now->modify('-' . $this->retentionMonths() . ' months'))],
             ),
+            // Il registro dei 404 cresce con qualunque path richiesto (anche dai bot): si tengono 90 giorni.
+            'not_found_log' => $this->db->execute(
+                'DELETE FROM not_found_log WHERE last_seen_at < ?',
+                [Dates::toDb($now->modify('-' . self::NOT_FOUND_RETENTION_DAYS . ' days'))],
+            ),
             'cache_files' => $this->clearExpiredCache(),
         ];
         $this->logger->info('Manutenzione eseguita', $result);
@@ -95,7 +101,7 @@ final readonly class Maintenance
         return \is_int($months) && $months > 0 ? $months : self::DEFAULT_RETENTION_MONTHS;
     }
 
-    /** Elimina i file della cache applicativa più vecchi di un giorno (la cache vera arriva in F2). */
+    /** Elimina i file della cache applicativa più vecchi di un giorno (ContentCache li ricrea alla prima lettura). */
     private function clearExpiredCache(): int
     {
         $deleted = 0;

@@ -77,10 +77,10 @@ final class KernelTest extends TestCase
     #[Test]
     public function inSottocartellaLeRotteRispondonoSottoIlPrefisso(): void
     {
-        $response = $this->handle('/Pubblica/CMS/api/health', basePath: '/Pubblica/CMS');
+        $response = $this->handle('/Cartella/Cms/api/health', basePath: '/Cartella/Cms');
 
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(404, $this->handle('/Pubblica/CMS/api/inesistente', basePath: '/Pubblica/CMS')->getStatusCode());
+        self::assertSame(404, $this->handle('/Cartella/Cms/api/inesistente', basePath: '/Cartella/Cms')->getStatusCode());
     }
 
     #[Test]
@@ -92,11 +92,11 @@ final class KernelTest extends TestCase
             . '<link rel="stylesheet" href="./assets/index-abc.css"></head><body></body></html>',
         );
 
-        $html = (string) $this->handle('/Pubblica/CMS/moto/viaggi', basePath: '/Pubblica/CMS')->getBody();
+        $html = (string) $this->handle('/Cartella/Cms/moto/viaggi', basePath: '/Cartella/Cms')->getBody();
 
-        self::assertStringContainsString('src="/Pubblica/CMS/assets/index-abc.js"', $html);
-        self::assertStringContainsString('href="/Pubblica/CMS/assets/index-abc.css"', $html);
-        self::assertStringContainsString('<meta name="mycms-base" content="/Pubblica/CMS"></head>', $html);
+        self::assertStringContainsString('src="/Cartella/Cms/assets/index-abc.js"', $html);
+        self::assertStringContainsString('href="/Cartella/Cms/assets/index-abc.css"', $html);
+        self::assertStringContainsString('<meta name="mycms-base" content="/Cartella/Cms"></head>', $html);
     }
 
     #[Test]

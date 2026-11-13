@@ -1,11 +1,13 @@
-/** Client minimo per l'API JSON del backend (/api/*). In F2 i tipi verranno generati da api/openapi.yaml. */
+/**
+ * Client minimo per l'API JSON del backend (/api/*). I tipi vengono da api-types.ts, generato da
+ * api/openapi.yaml con `npm run api:types`: non modificarlo a mano.
+ */
 
+import type { components } from './api-types';
 import { withBase } from './basePath';
 
-export interface Health {
-  status: 'ok' | 'error';
-  checks: { database: 'ok' | 'error' | 'skipped' };
-}
+export type Schemas = components['schemas'];
+export type Health = Schemas['Health'];
 
 export async function getJson<T>(path: string, init?: RequestInit): Promise<T> {
   const headers = new Headers(init?.headers);

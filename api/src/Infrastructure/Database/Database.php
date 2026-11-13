@@ -17,6 +17,7 @@ use Throwable;
 final class Database
 {
     private ?PDO $pdo = null;
+    private int $queries = 0;
 
     public function __construct(private readonly ConnectionFactory $connections) {}
 
@@ -94,6 +95,12 @@ final class Database
         return $this->execute("UPDATE `{$table}` SET {$set} WHERE id = :__id", $values + ['__id' => $id]);
     }
 
+    /** Query eseguite da questa istanza (per i test sul numero di query, §9.2). */
+    public function queryCount(): int
+    {
+        return $this->queries;
+    }
+
     /**
      * @template T
      * @param callable(): T $callback
@@ -122,6 +129,7 @@ final class Database
      */
     private function run(string $sql, array $params): PDOStatement
     {
+        ++$this->queries;
         $statement = $this->pdo()->prepare($sql);
         foreach ($params as $key => $value) {
             [$value, $type] = match (true) {

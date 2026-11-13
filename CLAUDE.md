@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-**F0 e F1 completate**: ambiente Docker, CI, linter, pagina React provvisoria; nucleo backend (schema v1, sessioni su DB, CSRF, login con rate limit, reset password, setup del primo admin, gestione utenti, migrazioni via CLI e API). La prossima fase è F2 (contenuti). La fonte di verità è [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md) (modello dati §5, requisiti P*/A*/M*/S* §6, API §7, URL §8, requisiti non funzionali §9). Le fasi vanno eseguite in ordine F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6 (§13). Se un'implementazione cambia il comportamento specificato, va aggiornato anche il documento.
+**F0, F1 e F2 completate**: ambiente Docker, CI, linter, pagina React provvisoria; nucleo backend (schema v1, sessioni su DB, CSRF, login con rate limit, reset password, setup del primo admin, gestione utenti, migrazioni via CLI e API); contenuti (categorie, articoli, tag, menu, blocchi, impostazioni, redirect, registro dei 404, `/api/resolve`, ricerca, sanitizer, audit log, seed). La prossima fase è F3 (media e album). La fonte di verità è [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md) (modello dati §5, requisiti P*/A*/M*/S* §6, API §7, URL §8, requisiti non funzionali §9). Le fasi vanno eseguite in ordine F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6 (§13). Se un'implementazione cambia il comportamento specificato, va aggiornato anche il documento.
 
 ## Comandi
 
@@ -18,7 +18,7 @@ PHP e Composer **non** sono installati sulla macchina di sviluppo: si eseguono n
 ```bash
 cp .env.example .env && docker compose up          # php:8.4-apache :8080, mysql:8.0 :3306, Vite :5173, mailpit :8025
 docker compose run --rm --no-deps -w /var/www/html/api php composer install
-docker compose exec php api/bin/mycms seed:demo     # dati di esempio (da F2)
+docker compose exec php api/bin/mycms seed:demo [--fresh]   # dati di esempio (--fresh rifà i contenuti)
 # CLI backend (prefisso: docker compose exec -w /var/www/html/api php ...)
 php bin/mycms migrate [--status] | admin:create | key:generate | backup:db | maintenance:run
 
@@ -30,6 +30,7 @@ vendor/bin/phpunit --filter NomeTest                 # singolo test
 npm run lint | npm run typecheck | npm test          # ESLint/Prettier, tsc strict, Vitest
 npx vitest run percorso/del/file.test.tsx            # singolo test
 npm run build                                        # scrive index.html + assets/ in api/public/
+npm run api:types                                    # rigenera src/shared/api-types.ts da api/openapi.yaml
 ```
 
 - In sviluppo si naviga su Vite (`:5173`), che inoltra `/api` a PHP con gli header `X-Forwarded-*`; perciò in `.env` `TRUSTED_PROXIES` include la rete Docker `172.16.0.0/12`.
@@ -44,8 +45,9 @@ I test di integrazione PHP girano su un MySQL reale ricreato dalle migrazioni (`
 - **Monorepo:** `api/` (PHP 8.4, Slim 4, PHP-DI, PDO senza ORM, Phinx), `web/` (React 19 + TS strict + Vite; `site/`, `admin/`, `shared/`), `e2e/` (Playwright), `docker/`.
 - **Un solo front controller** `api/public/index.php` serve sia le API JSON (`/api/*`) sia la shell HTML della SPA. Per ogni path non-API lo `ShellRenderer` (`api/src/Seo/`) controlla i redirect, risolve il path e restituisce `index.html` con title/meta/canonical/OG, contenuto in `<noscript>` e stato iniziale in `<script id="__INITIAL__">`, oppure la shell con status 404/401. Il SEO dipende da questo: non spostare la logica di risoluzione solo lato client.
 - **Backend a livelli:** `Domain/` → `Application/` (casi d'uso) → `Http/` (controller, middleware) e `Infrastructure/` (repository PDO, storage media, sanitizer, mailer, session handler).
-- **Risoluzione degli URL:** `GET /api/resolve?path=` restituisce `{ type, data }` o `{ redirect }`. Categorie e voci di menu memorizzano un `path` materializzato (va ricalcolato sui discendenti quando si sposta un nodo). Ogni contenuto ha un solo URL canonico, quello della voce di menu più specifica; le altre forme fanno 301 (§8). Massimo 4 query per risolvere un path.
-- **Contratto API:** `api/openapi.yaml` (OpenAPI 3.1) è la fonte dei tipi TypeScript generati in `web/src/shared/`. I test di integrazione verificano che le risposte rispettino lo schema. Errori in `application/problem+json`, paginazione `{ data, meta: { page, per_page, total } }`.
+- **Risoluzione degli URL:** `GET /api/resolve?path=` restituisce `{ type, data, meta }` o `{ redirect }` (`Seo\PathResolver`, che userà anche lo ShellRenderer). Categorie e voci di menu memorizzano un `path` materializzato senza slash iniziale (ricalcolato sui discendenti quando si sposta un nodo). Ogni contenuto ha un solo URL canonico, quello della voce di menu più specifica; le altre forme fanno 301 (§8). Gli URL canonici si calcolano solo in `Application\Site\ContentIndex`. Massimo 4 query per risolvere un path (c'è un test con `Database::queryCount()`).
+- **Contenuti:** ogni modifica admin passa da `Application\Content\ContentChanges::apply()` (transazione + `audit_log` + svuotamento di `ContentCache` dopo il commit). Menu, categorie, impostazioni e blocchi si leggono dalla cache (`ContentIndex`, `Settings`, `SiteData`). Ogni campo `*_html` passa da `Infrastructure\Html\HtmlSanitizer`; se si cambiano gli elementi ammessi va incrementata `HTML.DefinitionRev`.
+- **Contratto API:** `api/openapi.yaml` (OpenAPI 3.1) è la fonte dei tipi TypeScript generati in `web/src/shared/api-types.ts` (`npm run api:types`, file da non modificare a mano). Ogni richiesta dei test di integrazione valida la risposta contro lo schema (`tests/Support/OpenApiContract.php`): un endpoint nuovo va documentato prima che i test passino. Il validatore ignora `const`: usare `enum` a un valore. Errori in `application/problem+json`, paginazione `{ data, meta: { page, per_page, total } }`.
 - **Admin:** stessa API sotto `/api/admin/*` (`RequireAdminMiddleware`: 401/403, 403 `password-change-required` se l'admin deve cambiare password), header `X-CSRF-Token` su ogni metodo non-GET. La SPA admin è un chunk lazy sotto `/admin`.
 - **Catena dei middleware** (vedi `api/src/Kernel.php`): errori → Trusted Proxy → header di sicurezza → manutenzione → sessione → errori problem+json → autenticazione → routing → CSRF → body. Gli errori previsti si lanciano come `Application\Exception\ApiException` (o `ValidationException` con `errors` per campo) e diventano problem+json con `type` `urn:mycms:problem:<codice>`.
 - **Sessioni:** gestite dall'app (`Http/Session/SessionMiddleware` + `Application/Auth/Session`), non da `ext/session`. Il tempo viene sempre da `Domain\Clock`, mai da `time()`/`new DateTime()`, così i test possono spostarlo.

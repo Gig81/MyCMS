@@ -17,7 +17,7 @@ final class BasePathTest extends TestCase
     public static function scriptNames(): iterable
     {
         yield 'radice' => ['/index.php', ''];
-        yield 'sottocartella' => ['/Pubblica/CMS/index.php', '/Pubblica/CMS'];
+        yield 'sottocartella' => ['/Cartella/Cms/index.php', '/Cartella/Cms'];
         yield 'separatore Windows' => ['\\index.php', ''];
         yield 'vuoto' => ['', ''];
     }
@@ -32,18 +32,18 @@ final class BasePathTest extends TestCase
     #[Test]
     public function stripTogliIlPrefissoSoloSeCompleto(): void
     {
-        $base = BasePath::fromString('/Pubblica/CMS');
+        $base = BasePath::fromString('/Cartella/Cms');
 
-        self::assertSame('/moto/viaggi', $base->strip('/Pubblica/CMS/moto/viaggi'));
-        self::assertSame('/', $base->strip('/Pubblica/CMS'));
-        self::assertSame('/', $base->strip('/Pubblica/CMS/'));
-        self::assertSame('/Pubblica/CMSaltro', $base->strip('/Pubblica/CMSaltro'));
+        self::assertSame('/moto/viaggi', $base->strip('/Cartella/Cms/moto/viaggi'));
+        self::assertSame('/', $base->strip('/Cartella/Cms'));
+        self::assertSame('/', $base->strip('/Cartella/Cms/'));
+        self::assertSame('/Cartella/Cmsaltro', $base->strip('/Cartella/Cmsaltro'));
     }
 
     #[Test]
     public function prefixAggiungeIlPrefisso(): void
     {
-        self::assertSame('/Pubblica/CMS/api/health', BasePath::fromString('/Pubblica/CMS/')->prefix('/api/health'));
+        self::assertSame('/Cartella/Cms/api/health', BasePath::fromString('/Cartella/Cms/')->prefix('/api/health'));
         self::assertSame('/api/health', BasePath::fromString('')->prefix('api/health'));
     }
 }

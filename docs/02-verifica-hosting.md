@@ -35,16 +35,16 @@ Lo script non lascia modifiche: la cartella e la tabella di prova vengono rimoss
 
 ## Risultati
 
-Esecuzione del 2026-11-12: **46 OK · 3 attenzione · 0 errori**. Lo script è stato eseguito da una sottocartella di `htdocs`. Dominio, account e utente DB sono omessi di proposito: il repository è pubblico.
+Esecuzione del 2026-11-12: **46 OK · 3 attenzione · 0 errori**; riesecuzione del 2026-11-13 con il controllo di `mod_expires`: **47 OK · 3 attenzione · 0 errori**, stessi esiti per il resto. Lo script è stato eseguito da una sottocartella di `htdocs`. Dominio, account e utente DB sono omessi di proposito: il repository è pubblico.
 
 | Area | Esito | Conseguenza |
 |---|---|---|
 | PHP | 8.4.27, SAPI `cgi-fcgi`, tutte le estensioni richieste; GD codifica JPEG/PNG/GIF/WebP/AVIF; Argon2id disponibile | Nessuna |
-| OPcache | **Non attivo** | Va misurato il TTFB in staging; da chiedere al provider |
+| OPcache | **Non attivo** (non attivabile: il provider non accetta richieste) | Vincolo accettato: TTFB da misurare in staging, bootstrap leggero |
 | `.user.ini` | Applicato (`display_errors` Off, sessione strict e HttpOnly, 256M, upload 32M) | Nessuna |
 | `.htaccess` | `mod_rewrite` e `Require all denied` (403) funzionano | Nessuna |
 | `mod_headers` | **Assente** | Header di sicurezza impostati da PHP (§9.1) |
-| `mod_expires` | Non ancora verificato (controllo aggiunto dopo l'esecuzione) | Da rieseguire: decide la cache di `assets/` e `media/` (§9.2) |
+| `mod_expires` | **Presente** | Cache di `assets/` (1 anno) e `media/` (30 giorni) con `ExpiresByType` (§9.2) |
 | Reverse proxy | `REMOTE_ADDR` 127.0.0.x, `HTTPS=on`, `X-Forwarded-Proto: https`, `X-Forwarded-For` presente; `X-Forwarded-Host` assente; `X-Forwarded-Port` con una porta interna | Trusted Proxy su `127.0.0.0/8`; `X-Forwarded-Port` ignorato |
 | HSTS | Non impostato dal proxy | Impostato da PHP, senza `includeSubDomains` |
 | Cartella sopra `htdocs` | **Non scrivibile** | **Layout alternativo**: tutto nella cartella di installazione (§12) |

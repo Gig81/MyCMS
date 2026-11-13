@@ -1,10 +1,10 @@
 openapi: 3.1.0
 info:
   title: MyCms API
-  version: 0.1.0
+  version: 0.2.0
   description: |
     API JSON di MyCms (§7 del piano). I path sono relativi alla cartella di installazione
-    (es. `/Pubblica/CMS/api/...` se MyCms è in una sottocartella).
+    (es. `/cartella/cms/api/...` se MyCms è in una sottocartella).
 
     - Errori: `application/problem+json` (RFC 9457). `type` è `urn:mycms:problem:<codice>`
       per gli errori previsti, `about:blank` per quelli HTTP generici.
@@ -30,6 +30,14 @@ tags:
     description: Sessione, login e password (P11, A1, §9.1)
   - name: Setup
     description: Creazione del primo admin (S2)
+  - name: Sito
+    description: Contenuti pubblici, filtrati per pubblicazione e accesso (P1–P14)
+  - name: Admin contenuti
+    description: Articoli, categorie, tag, menu e blocchi (A3–A8, A11), solo ruolo admin
+  - name: Admin redirect
+    description: Redirect e registro dei 404 (A13), solo ruolo admin
+  - name: Admin impostazioni
+    description: Impostazioni del sito (A14, A17), solo ruolo admin
   - name: Admin utenti
     description: Gestione degli utenti (A12), solo ruolo admin
   - name: Admin sistema
@@ -399,6 +407,907 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
 
+  /api/site:
+    get:
+      tags: [Sito]
+      summary: Impostazioni pubbliche, menu, blocchi e utente corrente
+      description: Menu e blocchi sono filtrati per l'utente (voci e articoli riservati solo agli autenticati).
+      operationId: getSite
+      responses:
+        '200':
+          description: Dati comuni a tutte le pagine
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Site' }
+
+  /api/resolve:
+    get:
+      tags: [Sito]
+      summary: Risoluzione di un path pubblico (§8)
+      description: |
+        Gli altri parametri della query string sono quelli della pagina (es. `page`, `q`).
+        Un path non canonico (maiuscole, slash finale, forma non preferita) risponde con `redirect`
+        verso la forma canonica (301); così anche le regole di `redirects`. Un 404 viene registrato.
+        Contenuti riservati: 401 `login-required` per i visitatori anonimi. Regola 410: `gone`.
+      operationId: resolvePath
+      parameters:
+        - { name: path, in: query, required: true, schema: { type: string, pattern: '^/' }, description: 'Path senza il prefisso di installazione, es. /moto/viaggi' }
+        - { name: page, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: q, in: query, schema: { type: string }, description: 'Testo cercato (path /cerca)' }
+      responses:
+        '200':
+          description: Contenuto o redirect
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/ResolvedHome'
+                  - $ref: '#/components/schemas/ResolvedArticle'
+                  - $ref: '#/components/schemas/ResolvedCategory'
+                  - $ref: '#/components/schemas/ResolvedTag'
+                  - $ref: '#/components/schemas/ResolvedSearch'
+                  - $ref: '#/components/schemas/ResolvedAlbumIndex'
+                  - $ref: '#/components/schemas/ResolvedAlbum'
+                  - $ref: '#/components/schemas/ResolvedContact'
+                  - $ref: '#/components/schemas/ResolvedPage'
+                  - $ref: '#/components/schemas/ResolveRedirect'
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '410': { $ref: '#/components/responses/Problem' }
+
+  /api/articles:
+    get:
+      tags: [Sito]
+      summary: Articoli pubblicati (in evidenza in cima, poi per data decrescente)
+      operationId: listArticles
+      parameters:
+        - { name: category, in: query, schema: { type: integer, minimum: 1 }, description: Categoria (sottocategorie comprese) }
+        - { name: tag, in: query, schema: { $ref: '#/components/schemas/Slug' }, description: Slug del tag }
+        - { name: featured, in: query, schema: { type: string, enum: ['1', '0', 'true', 'false'] } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina di articoli
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ArticleSummary' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/articles/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Sito]
+      summary: Articolo
+      operationId: getArticle
+      responses:
+        '200':
+          description: Articolo completo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Article' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/articles/{id}/hit:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Sito]
+      summary: Registra una visita (una per sessione e articolo, P6)
+      operationId: hitArticle
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Totale delle visite
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, hits]
+                properties:
+                  id: { type: integer }
+                  hits: { type: integer }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Sito]
+      summary: Categoria con le sottocategorie visibili
+      operationId: getCategory
+      responses:
+        '200':
+          description: Categoria
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Category'
+                  - type: object
+                    required: [children]
+                    properties:
+                      children: { type: array, items: { $ref: '#/components/schemas/CategoryRef' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/tags/{slug}:
+    parameters:
+      - { name: slug, in: path, required: true, schema: { $ref: '#/components/schemas/Slug' } }
+    get:
+      tags: [Sito]
+      summary: Tag
+      operationId: getTag
+      responses:
+        '200':
+          description: Tag
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TagRef' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/search:
+    get:
+      tags: [Sito]
+      summary: Ricerca full-text (P10)
+      description: Ogni parola di almeno 3 caratteri è obbligatoria e vale anche come prefisso. Esclude ciò che l'utente non può vedere.
+      operationId: search
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 200 } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Risultati per rilevanza
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/SearchResult' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+
+  /api/admin/articles:
+    get:
+      tags: [Admin contenuti]
+      summary: Elenco degli articoli (senza corpo)
+      description: Senza filtro `status` il cestino è escluso.
+      operationId: adminListArticles
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Testo cercato in titolo e slug }
+        - { name: category_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ArticleStatus' } }
+        - { name: tag_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: featured, in: query, schema: { type: string, enum: ['1', '0', 'true', 'false'] } }
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: [title, -title, published_at, -published_at, updated_at, -updated_at, created_at, -created_at, hits, -hits]
+            default: -updated_at
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina di articoli
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminArticleSummary' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    post:
+      tags: [Admin contenuti]
+      summary: Crea un articolo
+      operationId: adminCreateArticle
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArticleInput' }
+      responses:
+        '201':
+          description: Articolo creato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminArticle' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/articles/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin contenuti]
+      summary: Dettaglio di un articolo
+      operationId: adminGetArticle
+      responses:
+        '200':
+          description: Articolo
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminArticle' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin contenuti]
+      summary: Modifica un articolo (tutti i campi)
+      operationId: adminUpdateArticle
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ArticleInput' }
+      responses:
+        '200':
+          description: Articolo aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminArticle' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin contenuti]
+      summary: Sposta nel cestino, oppure elimina definitivamente con ?permanent=1
+      description: |
+        L'eliminazione definitiva è ammessa solo per gli articoli già nel cestino (409 `not-trashed`)
+        e non usati da una voce di menu (409 `in-use`).
+      operationId: adminDeleteArticle
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+        - { name: permanent, in: query, schema: { type: string, enum: ['1', 'true'] } }
+      responses:
+        '200':
+          description: Articolo spostato nel cestino
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminArticle' }
+        '204': { description: Articolo eliminato definitivamente }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/articles/{id}/restore:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Admin contenuti]
+      summary: Ripristina dal cestino (come bozza)
+      operationId: adminRestoreArticle
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Articolo ripristinato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminArticle' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/articles/{id}/duplicate:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Admin contenuti]
+      summary: Duplica come bozza ("(copia)", stessi tag, nessuna visita)
+      operationId: adminDuplicateArticle
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '201':
+          description: Copia creata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminArticle' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/categories:
+    get:
+      tags: [Admin contenuti]
+      summary: Tutte le categorie in ordine di albero
+      operationId: adminListCategories
+      responses:
+        '200':
+          description: Categorie
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategoryList' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Admin contenuti]
+      summary: Crea una categoria
+      operationId: adminCreateCategory
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '201':
+          description: Categoria creata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategory' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/categories/tree:
+    put:
+      tags: [Admin contenuti]
+      summary: Riordino e spostamento in blocco (tutte le categorie)
+      description: Ricalcola i path. Cicli, categorie mancanti o slug duplicati allo stesso livello danno 422.
+      operationId: adminSaveCategoryTree
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TreeInput' }
+      responses:
+        '200':
+          description: Albero aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategoryList' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin contenuti]
+      summary: Dettaglio di una categoria
+      operationId: adminGetCategory
+      responses:
+        '200':
+          description: Categoria
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategory' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin contenuti]
+      summary: Modifica una categoria
+      description: Cambiare genitore o slug ricalcola il path della categoria e dei discendenti.
+      operationId: adminUpdateCategory
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CategoryInput' }
+      responses:
+        '200':
+          description: Categoria aggiornata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminCategory' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin contenuti]
+      summary: Elimina una categoria
+      description: 409 `category-has-children`, `category-not-empty` (articoli, anche nel cestino) o `in-use` (voce di menu).
+      operationId: adminDeleteCategory
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Categoria eliminata }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/tags:
+    get:
+      tags: [Admin contenuti]
+      summary: Elenco dei tag con il numero di articoli
+      operationId: adminListTags
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: Testo cercato in titolo e slug (autocomplete) }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina di tag
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AdminTag' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Admin contenuti]
+      summary: Crea un tag
+      operationId: adminCreateTag
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagInput' }
+      responses:
+        '201':
+          description: Tag creato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTag' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/tags/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin contenuti]
+      summary: Dettaglio di un tag
+      operationId: adminGetTag
+      responses:
+        '200':
+          description: Tag
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTag' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin contenuti]
+      summary: Modifica un tag
+      operationId: adminUpdateTag
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TagInput' }
+      responses:
+        '200':
+          description: Tag aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTag' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin contenuti]
+      summary: Elimina un tag (409 `in-use` se una voce di menu lo usa)
+      operationId: adminDeleteTag
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Tag eliminato }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/tags/{id}/merge:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Admin contenuti]
+      summary: Unisce il tag in `target_id` (gli articoli passano al tag di destinazione)
+      operationId: adminMergeTag
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target_id]
+              properties:
+                target_id: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Tag di destinazione dopo l'unione
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminTag' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/menu-items:
+    get:
+      tags: [Admin contenuti]
+      summary: Tutte le voci di menu in ordine di albero
+      operationId: adminListMenuItems
+      responses:
+        '200':
+          description: Voci di menu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MenuItemList' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Admin contenuti]
+      summary: Crea una voce di menu
+      operationId: adminCreateMenuItem
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MenuItemInput' }
+      responses:
+        '201':
+          description: Voce creata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MenuItem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/menu-items/tree:
+    put:
+      tags: [Admin contenuti]
+      summary: Riordino e spostamento in blocco (tutte le voci)
+      operationId: adminSaveMenuTree
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TreeInput' }
+      responses:
+        '200':
+          description: Albero aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MenuItemList' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/menu-items/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin contenuti]
+      summary: Dettaglio di una voce di menu
+      operationId: adminGetMenuItem
+      responses:
+        '200':
+          description: Voce di menu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MenuItem' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin contenuti]
+      summary: Modifica una voce di menu
+      operationId: adminUpdateMenuItem
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MenuItemInput' }
+      responses:
+        '200':
+          description: Voce aggiornata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MenuItem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin contenuti]
+      summary: Elimina una voce di menu (409 `menu-has-children` se ha sottovoci)
+      operationId: adminDeleteMenuItem
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Voce eliminata }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/blocks:
+    get:
+      tags: [Admin contenuti]
+      summary: Tutti i blocchi per posizione e ordinamento
+      operationId: adminListBlocks
+      responses:
+        '200':
+          description: Blocchi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Block' } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Admin contenuti]
+      summary: Crea un blocco
+      operationId: adminCreateBlock
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BlockInput' }
+      responses:
+        '201':
+          description: Blocco creato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Block' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/blocks/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin contenuti]
+      summary: Dettaglio di un blocco
+      operationId: adminGetBlock
+      responses:
+        '200':
+          description: Blocco
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Block' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin contenuti]
+      summary: Modifica un blocco
+      operationId: adminUpdateBlock
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BlockInput' }
+      responses:
+        '200':
+          description: Blocco aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Block' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin contenuti]
+      summary: Elimina un blocco
+      operationId: adminDeleteBlock
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Blocco eliminato }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/redirects:
+    get:
+      tags: [Admin redirect]
+      summary: Elenco dei redirect
+      operationId: adminListRedirects
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina di redirect
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/Redirect' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Admin redirect]
+      summary: Crea un redirect (rimuove il path dal registro dei 404)
+      operationId: adminCreateRedirect
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RedirectInput' }
+      responses:
+        '201':
+          description: Redirect creato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Redirect' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/redirects/import:
+    post:
+      tags: [Admin redirect]
+      summary: Importazione CSV `source,target,status` (A13)
+      description: |
+        Intestazione facoltativa, status facoltativo (301), separatore `,` o `;`. Le sorgenti esistenti
+        vengono aggiornate; le righe non valide sono riportate in `errors` e saltate.
+      operationId: adminImportRedirects
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [csv]
+              properties:
+                csv: { type: string, maxLength: 1000000 }
+          text/csv:
+            schema: { type: string }
+      responses:
+        '200':
+          description: Esito dell'importazione
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RedirectImportResult' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/redirects/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin redirect]
+      summary: Dettaglio di un redirect
+      operationId: adminGetRedirect
+      responses:
+        '200':
+          description: Redirect
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Redirect' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin redirect]
+      summary: Modifica un redirect
+      operationId: adminUpdateRedirect
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RedirectInput' }
+      responses:
+        '200':
+          description: Redirect aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Redirect' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin redirect]
+      summary: Elimina un redirect
+      operationId: adminDeleteRedirect
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Redirect eliminato }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/not-found:
+    get:
+      tags: [Admin redirect]
+      summary: Registro dei 404 (P13)
+      operationId: adminListNotFound
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - name: sort
+          in: query
+          schema: { type: string, enum: [hits, -hits, last_seen_at, -last_seen_at, path, -path], default: -last_seen_at }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina del registro
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/NotFoundEntry' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/settings:
+    get:
+      tags: [Admin impostazioni]
+      summary: Tutte le impostazioni (§5), con i default per le chiavi mai salvate
+      operationId: adminGetSettings
+      responses:
+        '200':
+          description: Impostazioni
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin impostazioni]
+      summary: Aggiorna le chiavi indicate (PUT parziale)
+      description: Chiavi sconosciute o valori non validi danno 422 con l'errore sulla chiave. I campi `*_html` vengono sanitizzati.
+      operationId: adminUpdateSettings
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SettingsInput' }
+      responses:
+        '200':
+          description: Impostazioni dopo la modifica
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/audit-log:
+    get:
+      tags: [Admin sistema]
+      summary: Registro delle modifiche (A15), dal più recente
+      operationId: adminListAuditLog
+      parameters:
+        - { name: entity_type, in: query, schema: { type: string, examples: [article, category, tag, menu_item, block, redirect, settings, user] } }
+        - { name: entity_id, in: query, schema: { type: integer, minimum: 1 } }
+        - { name: user_id, in: query, schema: { type: integer, minimum: 1 } }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina del registro
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/AuditEntry' } }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
 components:
   securitySchemes:
     sessionCookie:
@@ -408,6 +1317,11 @@ components:
       description: Nome configurabile con SESSION_NAME
 
   parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
     CsrfHeader:
       name: X-CSRF-Token
       in: header
@@ -560,3 +1474,638 @@ components:
               type: object
               description: Campo → primo messaggio di errore
               additionalProperties: { type: string }
+
+    # --- Contenuti (F2) ---------------------------------------------------------------------
+
+    Slug:
+      type: string
+      maxLength: 190
+      pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+
+    Access:
+      type: string
+      enum: [public, registered]
+
+    ArticleStatus:
+      type: string
+      enum: [draft, published, trashed]
+
+    Url:
+      type: string
+      description: URL relativo alla cartella di installazione con slash iniziale (es. /moto/viaggi), oppure URL assoluto per i link esterni
+
+    CategoryRef:
+      type: object
+      required: [id, title, url]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        url: { $ref: '#/components/schemas/Url' }
+
+    TagRef:
+      type: object
+      required: [id, title, slug, url]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        slug: { $ref: '#/components/schemas/Slug' }
+        url: { $ref: '#/components/schemas/Url' }
+
+    ArticleSummary:
+      type: object
+      required: [id, title, slug, url, intro_html, has_more, published_at, is_featured, access, hits, author, category, tags]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        slug: { $ref: '#/components/schemas/Slug' }
+        url: { $ref: '#/components/schemas/Url' }
+        intro_html: { type: string }
+        has_more: { type: boolean, description: 'Il corpo non è vuoto ("Leggi tutto")' }
+        published_at: { type: [string, 'null'], format: date-time }
+        is_featured: { type: boolean }
+        access: { $ref: '#/components/schemas/Access' }
+        hits: { type: integer }
+        author: { type: [string, 'null'] }
+        category:
+          oneOf:
+            - $ref: '#/components/schemas/CategoryRef'
+            - type: 'null'
+        tags: { type: array, items: { $ref: '#/components/schemas/TagRef' } }
+
+    Article:
+      allOf:
+        - $ref: '#/components/schemas/ArticleSummary'
+        - type: object
+          required: [body_html, meta_description, updated_at]
+          properties:
+            body_html: { type: string }
+            meta_description: { type: string }
+            updated_at: { type: string, format: date-time }
+
+    SearchResult:
+      allOf:
+        - $ref: '#/components/schemas/ArticleSummary'
+        - type: object
+          required: [excerpt]
+          properties:
+            excerpt: { type: string, description: Estratto in testo semplice intorno al primo termine trovato }
+
+    AdminArticleSummary:
+      type: object
+      required: [id, category_id, title, slug, url, intro_html, status, is_featured, access, author_id, author, published_at, hits, meta_description, tags, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        category_id: { type: integer }
+        title: { type: string }
+        slug: { $ref: '#/components/schemas/Slug' }
+        url: { $ref: '#/components/schemas/Url' }
+        intro_html: { type: string }
+        status: { $ref: '#/components/schemas/ArticleStatus' }
+        is_featured: { type: boolean }
+        access: { $ref: '#/components/schemas/Access' }
+        author_id: { type: [integer, 'null'] }
+        author: { type: [string, 'null'] }
+        published_at: { type: [string, 'null'], format: date-time }
+        hits: { type: integer }
+        meta_description: { type: string }
+        tags:
+          type: array
+          items:
+            type: object
+            required: [id, title, slug]
+            properties:
+              id: { type: integer }
+              title: { type: string }
+              slug: { $ref: '#/components/schemas/Slug' }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    AdminArticle:
+      allOf:
+        - $ref: '#/components/schemas/AdminArticleSummary'
+        - type: object
+          required: [body_html]
+          properties:
+            body_html: { type: string }
+
+    ArticleInput:
+      type: object
+      required: [title, category_id]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 255 }
+        slug: { type: string, description: 'Vuoto o assente = generato dal titolo (con suffisso -2, -3... se occupato); se indicato deve essere libero nella categoria' }
+        category_id: { type: integer, minimum: 1 }
+        intro_html: { type: string, description: Sanitizzato al salvataggio }
+        body_html: { type: string, description: Sanitizzato al salvataggio }
+        status: { $ref: '#/components/schemas/ArticleStatus' }
+        is_featured: { type: boolean, default: false }
+        access: { $ref: '#/components/schemas/Access' }
+        published_at: { type: [string, 'null'], format: date-time, description: 'Null con status published = adesso; una data futura programma la pubblicazione' }
+        meta_description: { type: string, maxLength: 300 }
+        tags:
+          type: array
+          maxItems: 50
+          description: Id di tag esistenti o titoli (creati se non esiste un tag con lo stesso slug)
+          items:
+            oneOf:
+              - { type: integer, minimum: 1 }
+              - { type: string, minLength: 1, maxLength: 100 }
+
+    Category:
+      allOf:
+        - $ref: '#/components/schemas/CategoryRef'
+        - type: object
+          required: [slug, path, parent_id, description_html, access, meta_description]
+          properties:
+            slug: { $ref: '#/components/schemas/Slug' }
+            path: { type: string, description: 'Path materializzato, es. moto/viaggi' }
+            parent_id: { type: [integer, 'null'] }
+            description_html: { type: string }
+            access: { $ref: '#/components/schemas/Access' }
+            meta_description: { type: string }
+
+    AdminCategory:
+      allOf:
+        - $ref: '#/components/schemas/Category'
+        - type: object
+          required: [is_published, ordering, created_at, updated_at]
+          properties:
+            is_published: { type: boolean }
+            ordering: { type: integer }
+            created_at: { type: string, format: date-time }
+            updated_at: { type: string, format: date-time }
+
+    AdminCategoryList:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/AdminCategory' } }
+
+    CategoryInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        slug: { type: string, description: Vuoto o assente = generato dal titolo }
+        parent_id: { type: [integer, 'null'], minimum: 1 }
+        description_html: { type: string }
+        access: { $ref: '#/components/schemas/Access' }
+        is_published: { type: boolean, default: true }
+        meta_description: { type: string, maxLength: 300 }
+
+    TreeInput:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, parent_id]
+            properties:
+              id: { type: integer, minimum: 1 }
+              parent_id: { type: [integer, 'null'], minimum: 1 }
+              ordering: { type: integer, description: Posizione tra i fratelli (default = posizione nella lista) }
+
+    AdminTag:
+      allOf:
+        - $ref: '#/components/schemas/TagRef'
+        - type: object
+          required: [article_count]
+          properties:
+            article_count: { type: [integer, 'null'] }
+
+    TagInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 100 }
+        slug: { type: string, maxLength: 120, description: Vuoto o assente = generato dal titolo }
+
+    MenuItemType:
+      type: string
+      enum: [home, article, category_blog, category_list, album_index, album, tag, contact, external_url]
+
+    MenuItem:
+      type: object
+      required: [id, parent_id, title, slug, path, url, type, target_id, external_url, is_published, access, ordering, show_in_nav]
+      properties:
+        id: { type: integer }
+        parent_id: { type: [integer, 'null'] }
+        title: { type: string }
+        slug: { type: string }
+        path: { type: [string, 'null'], description: '"" per la home, null per i link esterni' }
+        url: { $ref: '#/components/schemas/Url' }
+        type: { $ref: '#/components/schemas/MenuItemType' }
+        target_id: { type: [integer, 'null'] }
+        external_url: { type: [string, 'null'] }
+        is_published: { type: boolean }
+        access: { $ref: '#/components/schemas/Access' }
+        ordering: { type: integer }
+        show_in_nav: { type: boolean }
+
+    MenuItemList:
+      type: object
+      required: [data]
+      properties:
+        data: { type: array, items: { $ref: '#/components/schemas/MenuItem' } }
+
+    MenuItemInput:
+      type: object
+      required: [title, type]
+      description: |
+        `target_id` è obbligatorio per article, category_blog, category_list, album e tag (facoltativo per home:
+        articolo mostrato in home); `external_url` (http/https) per external_url. Massimo 3 livelli, una sola home,
+        path unico e non riservato (api, admin, articolo, categoria, tag, album, cerca, accedi, contatti...).
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        slug: { type: string, description: Vuoto o assente = generato dal titolo; ignorato per home e link esterni }
+        parent_id: { type: [integer, 'null'], minimum: 1 }
+        type: { $ref: '#/components/schemas/MenuItemType' }
+        target_id: { type: [integer, 'null'], minimum: 1 }
+        external_url: { type: string, maxLength: 2048 }
+        is_published: { type: boolean, default: true }
+        access: { $ref: '#/components/schemas/Access' }
+        show_in_nav: { type: boolean, default: true }
+
+    NavItem:
+      type: object
+      required: [id, title, type, url, external, children]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        type: { $ref: '#/components/schemas/MenuItemType' }
+        url: { $ref: '#/components/schemas/Url' }
+        external: { type: boolean, description: 'Link esterno: nuova scheda con rel="noopener" (P12)' }
+        children: { type: array, items: { $ref: '#/components/schemas/NavItem' } }
+
+    BlockType:
+      type: string
+      enum: [html, latest_articles, login, social_links]
+
+    BlockPosition:
+      type: string
+      enum: [sidebar, footer]
+
+    Block:
+      type: object
+      required: [id, title, show_title, type, position, config, content_html, is_published, ordering, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        show_title: { type: boolean }
+        type: { $ref: '#/components/schemas/BlockType' }
+        position: { $ref: '#/components/schemas/BlockPosition' }
+        config: { $ref: '#/components/schemas/BlockConfig' }
+        content_html: { type: string }
+        is_published: { type: boolean }
+        ordering: { type: integer }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    BlockConfig:
+      type: object
+      description: 'Solo per latest_articles: count (1–20, default 5) e category_ids (vuoto = tutte)'
+      properties:
+        count: { type: integer, minimum: 1, maximum: 20 }
+        category_ids: { type: array, items: { type: integer } }
+
+    BlockInput:
+      type: object
+      required: [title, type]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 200 }
+        show_title: { type: boolean, default: true }
+        type: { $ref: '#/components/schemas/BlockType' }
+        position: { $ref: '#/components/schemas/BlockPosition' }
+        config: { $ref: '#/components/schemas/BlockConfig' }
+        content_html: { type: string, description: 'Solo per html; sanitizzato al salvataggio' }
+        is_published: { type: boolean, default: true }
+        ordering: { type: integer, minimum: 0, description: Default = in fondo alla posizione }
+
+    PublicBlock:
+      type: object
+      required: [id, title, show_title, type]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        show_title: { type: boolean }
+        type: { $ref: '#/components/schemas/BlockType' }
+        content_html: { type: string, description: Solo per html }
+        articles:
+          type: array
+          description: Solo per latest_articles
+          items:
+            type: object
+            required: [id, title, url, published_at]
+            properties:
+              id: { type: integer }
+              title: { type: string }
+              url: { $ref: '#/components/schemas/Url' }
+              published_at: { type: [string, 'null'], format: date-time }
+
+    SocialLink:
+      type: object
+      required: [network, url, label]
+      properties:
+        network: { type: string, enum: [qrz, eqsl, facebook, instagram, linkedin, github, telegram, other] }
+        url: { type: string, pattern: '^https://' }
+        label: { type: string, maxLength: 100 }
+
+    HomeSlide:
+      type: object
+      required: [media_id, title, link]
+      properties:
+        media_id: { type: integer, minimum: 1 }
+        title: { type: string, maxLength: 200 }
+        link: { type: string, description: 'Path interno (/...) o URL http(s); vuoto = nessun link' }
+
+    Site:
+      type: object
+      required: [settings, menu, blocks, user]
+      properties:
+        settings:
+          type: object
+          required: [title, tagline, footer_html, default_description, home_slides, social_links]
+          properties:
+            title: { type: string }
+            tagline: { type: string }
+            footer_html: { type: string }
+            default_description: { type: string }
+            home_slides: { type: array, items: { $ref: '#/components/schemas/HomeSlide' } }
+            social_links: { type: array, items: { $ref: '#/components/schemas/SocialLink' } }
+        menu: { type: array, items: { $ref: '#/components/schemas/NavItem' } }
+        blocks:
+          type: object
+          required: [sidebar, footer]
+          properties:
+            sidebar: { type: array, items: { $ref: '#/components/schemas/PublicBlock' } }
+            footer: { type: array, items: { $ref: '#/components/schemas/PublicBlock' } }
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/CurrentUser'
+            - type: 'null'
+
+    Settings:
+      type: object
+      required: [site.title, site.tagline, site.footer_html, home.slides, content.iframe_hosts, content.image_hosts, seo.default_description, social.links, contact.recipient_email, contact.intro_html, contact.privacy_html, contact.retention_months]
+      properties:
+        site.title: { type: string, minLength: 1, maxLength: 120 }
+        site.tagline: { type: string, maxLength: 200 }
+        site.footer_html: { type: string }
+        home.slides: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/HomeSlide' } }
+        content.iframe_hosts: { type: array, maxItems: 50, items: { type: string }, description: Host ammessi negli iframe (solo https) }
+        content.image_hosts: { type: array, maxItems: 50, items: { type: string }, description: Host https ammessi per le immagini esterne }
+        seo.default_description: { type: string, maxLength: 300 }
+        social.links: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/SocialLink' } }
+        contact.recipient_email: { type: string }
+        contact.intro_html: { type: string }
+        contact.privacy_html: { type: string }
+        contact.retention_months: { type: integer, minimum: 1, maximum: 120 }
+
+    SettingsInput:
+      description: Sottoinsieme delle chiavi di Settings
+      type: object
+      properties:
+        site.title: { type: string }
+        site.tagline: { type: string }
+        site.footer_html: { type: string }
+        home.slides: { type: array, items: { $ref: '#/components/schemas/HomeSlide' } }
+        content.iframe_hosts: { type: array, items: { type: string } }
+        content.image_hosts: { type: array, items: { type: string } }
+        seo.default_description: { type: string }
+        social.links: { type: array, items: { $ref: '#/components/schemas/SocialLink' } }
+        contact.recipient_email: { type: string }
+        contact.intro_html: { type: string }
+        contact.privacy_html: { type: string }
+        contact.retention_months: { type: integer }
+
+    Redirect:
+      type: object
+      required: [id, source_path, target_path, status_code, hits, last_hit_at, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        source_path: { type: string, description: 'Path normalizzato, con eventuale query string a parametri ordinati' }
+        target_path: { type: string, description: 'Path interno (/...) o URL http(s); vuoto per il 410' }
+        status_code: { type: integer, enum: [301, 302, 410] }
+        hits: { type: integer }
+        last_hit_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    RedirectInput:
+      type: object
+      required: [source_path]
+      properties:
+        source_path: { type: string, pattern: '^/', maxLength: 512 }
+        target_path: { type: string, maxLength: 2048, description: Obbligatorio salvo status 410 }
+        status_code: { type: integer, enum: [301, 302, 410], default: 301 }
+
+    RedirectImportResult:
+      type: object
+      required: [created, updated, errors]
+      properties:
+        created: { type: integer }
+        updated: { type: integer }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [line, message]
+            properties:
+              line: { type: integer }
+              message: { type: string }
+
+    NotFoundEntry:
+      type: object
+      required: [id, path, referer, hits, first_seen_at, last_seen_at]
+      properties:
+        id: { type: integer }
+        path: { type: string }
+        referer: { type: [string, 'null'] }
+        hits: { type: integer }
+        first_seen_at: { type: string, format: date-time }
+        last_seen_at: { type: string, format: date-time }
+
+    AuditEntry:
+      type: object
+      required: [id, user_id, username, action, entity_type, entity_id, created_at]
+      properties:
+        id: { type: integer }
+        user_id: { type: [integer, 'null'] }
+        username: { type: [string, 'null'] }
+        action: { type: string, examples: [create, update, delete, trash, restore, duplicate, merge, reorder, import] }
+        entity_type: { type: string }
+        entity_id: { type: [integer, 'null'] }
+        created_at: { type: string, format: date-time }
+
+    # --- Risoluzione dei path (GET /api/resolve) ---------------------------------------------
+
+    ResolveMeta:
+      type: object
+      required: [title, description, canonical, robots]
+      properties:
+        title: { type: string }
+        description: { type: string, description: 'meta_description, altrimenti i primi 160 caratteri del testo, altrimenti seo.default_description' }
+        canonical: { $ref: '#/components/schemas/Url' }
+        robots: { type: string, enum: [index, noindex] }
+
+    PageListMeta:
+      type: object
+      required: [page, per_page, total]
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+
+    ResolveRedirect:
+      type: object
+      required: [redirect]
+      properties:
+        redirect:
+          type: object
+          required: [location, status]
+          properties:
+            location: { type: string, description: 'Path interno (senza prefisso di installazione) o URL assoluto' }
+            status: { type: integer, enum: [301, 302] }
+
+    ResolvedHome:
+      type: object
+      required: [type, data, meta]
+      properties:
+        type: { type: string, enum: [home] }
+        data:
+          type: object
+          required: [title, article]
+          properties:
+            title: { type: string }
+            article:
+              oneOf:
+                - $ref: '#/components/schemas/Article'
+                - type: 'null'
+        meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    ResolvedArticle:
+      type: object
+      required: [type, data, meta]
+      properties:
+        type: { type: string, enum: [article] }
+        data:
+          type: object
+          required: [article]
+          properties:
+            article: { $ref: '#/components/schemas/Article' }
+        meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    ResolvedCategory:
+      type: object
+      required: [type, data, meta]
+      properties:
+        type: { type: string, enum: [category] }
+        data:
+          type: object
+          required: [view, category, children, articles, meta]
+          properties:
+            view: { type: string, enum: [blog, list], description: 'blog (P4) o elenco (P5), secondo la voce di menu' }
+            category: { $ref: '#/components/schemas/Category' }
+            children: { type: array, items: { $ref: '#/components/schemas/CategoryRef' } }
+            articles: { type: array, items: { $ref: '#/components/schemas/ArticleSummary' } }
+            meta: { $ref: '#/components/schemas/PageListMeta' }
+        meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    ResolvedTag:
+      type: object
+      required: [type, data, meta]
+      properties:
+        type: { type: string, enum: [tag] }
+        data:
+          type: object
+          required: [tag, articles, meta]
+          properties:
+            tag: { $ref: '#/components/schemas/TagRef' }
+            articles: { type: array, items: { $ref: '#/components/schemas/ArticleSummary' } }
+            meta: { $ref: '#/components/schemas/PageListMeta' }
+        meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    ResolvedSearch:
+      type: object
+      required: [type, data, meta]
+      properties:
+        type: { type: string, enum: [search] }
+        data:
+          type: object
+          required: [query, results, meta]
+          properties:
+            query: { type: string }
+            results: { type: array, items: { $ref: '#/components/schemas/SearchResult' } }
+            meta: { $ref: '#/components/schemas/PageListMeta' }
+        meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    AlbumRef:
+      type: object
+      required: [id, title, slug, url, event_date, access]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        slug: { type: string }
+        url: { $ref: '#/components/schemas/Url' }
+        event_date: { type: [string, 'null'], format: date }
+        access: { $ref: '#/components/schemas/Access' }
+
+    ResolvedAlbumIndex:
+      type: object
+      required: [type, data, meta]
+      properties:
+        type: { type: string, enum: [album_index] }
+        data:
+          type: object
+          required: [albums]
+          properties:
+            albums: { type: array, items: { $ref: '#/components/schemas/AlbumRef' } }
+        meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    ResolvedAlbum:
+      type: object
+      required: [type, data, meta]
+      properties:
+        type: { type: string, enum: [album] }
+        data:
+          type: object
+          required: [album]
+          properties:
+            album:
+              type: object
+              required: [id, title, slug, description_html, event_date, access, photos]
+              properties:
+                id: { type: integer }
+                title: { type: string }
+                slug: { type: string }
+                description_html: { type: string }
+                event_date: { type: [string, 'null'], format: date }
+                access: { $ref: '#/components/schemas/Access' }
+                photos: { type: array, items: { type: object }, description: Foto dell'album (F3) }
+        meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    ResolvedContact:
+      type: object
+      required: [type, data, meta]
+      properties:
+        type: { type: string, enum: [contact] }
+        data:
+          type: object
+          required: [title, intro_html, privacy_html, social_links]
+          properties:
+            title: { type: string }
+            intro_html: { type: string }
+            privacy_html: { type: string }
+            social_links: { type: array, items: { $ref: '#/components/schemas/SocialLink' } }
+        meta: { $ref: '#/components/schemas/ResolveMeta' }
+
+    ResolvedPage:
+      type: object
+      required: [type, data, meta]
+      description: Pagine dell'applicazione senza dati (login, reimpostazione della password)
+      properties:
+        type: { type: string, enum: [login, password_reset] }
+        data: { type: object, maxProperties: 0 }
+        meta: { $ref: '#/components/schemas/ResolveMeta' }

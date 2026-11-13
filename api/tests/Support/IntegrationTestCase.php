@@ -71,6 +71,10 @@ abstract class IntegrationTestCase extends TestCase
             self::$schemaReady = true;
         }
         self::truncateAll($db->pdo());
+        // La cache dei contenuti su file sopravvive al DB svuotato: va svuotata anche lei.
+        foreach (glob($this->config->storagePath() . '/cache/content-*.cache') ?: [] as $file) {
+            @unlink($file);
+        }
     }
 
     /**
@@ -119,6 +123,7 @@ abstract class IntegrationTestCase extends TestCase
         }
 
         $response = $this->app()->handle($request);
+        OpenApiContract::assertResponse($method, $path, $response);
         $this->storeCookies($response->getHeader('Set-Cookie'));
         $result = new TestResponse($response);
 

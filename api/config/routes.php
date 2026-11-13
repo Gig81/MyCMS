@@ -4,10 +4,20 @@ declare(strict_types=1);
 
 use MyCms\Http\Action\HealthAction;
 use MyCms\Http\Action\SpaFallbackAction;
+use MyCms\Http\Controller\Admin\ArticleController;
+use MyCms\Http\Controller\Admin\AuditLogController;
+use MyCms\Http\Controller\Admin\BlockController;
+use MyCms\Http\Controller\Admin\CategoryController;
+use MyCms\Http\Controller\Admin\MenuItemController;
+use MyCms\Http\Controller\Admin\RedirectController;
+use MyCms\Http\Controller\Admin\SettingsController;
 use MyCms\Http\Controller\Admin\SystemController;
+use MyCms\Http\Controller\Admin\TagController;
 use MyCms\Http\Controller\Admin\UserController;
 use MyCms\Http\Controller\AuthController;
+use MyCms\Http\Controller\PublicContentController;
 use MyCms\Http\Controller\SetupController;
+use MyCms\Http\Controller\SiteController;
 use MyCms\Http\Middleware\RequireAdminMiddleware;
 use Psr\Container\ContainerInterface;
 use Slim\App;
@@ -19,7 +29,19 @@ use Slim\Routing\RouteCollectorProxy;
  * @param App<ContainerInterface> $app
  */
 return static function (App $app): void {
+    $id = '{id:[0-9]+}';
+
     $app->get('/api/health', HealthAction::class);
+
+    // Sito pubblico
+    $app->get('/api/site', [SiteController::class, 'site']);
+    $app->get('/api/resolve', [SiteController::class, 'resolve']);
+    $app->get('/api/articles', [PublicContentController::class, 'articles']);
+    $app->get("/api/articles/{$id}", [PublicContentController::class, 'article']);
+    $app->post("/api/articles/{$id}/hit", [PublicContentController::class, 'hit']);
+    $app->get("/api/categories/{$id}", [PublicContentController::class, 'category']);
+    $app->get('/api/tags/{slug:[a-z0-9-]+}', [PublicContentController::class, 'tag']);
+    $app->get('/api/search', [PublicContentController::class, 'search']);
 
     $app->group('/api/auth', function (RouteCollectorProxy $auth): void {
         $auth->get('/csrf', [AuthController::class, 'csrf']);
@@ -34,12 +56,35 @@ return static function (App $app): void {
     $app->get('/api/setup', [SetupController::class, 'status']);
     $app->post('/api/setup', [SetupController::class, 'create']);
 
-    $app->group('/api/admin', function (RouteCollectorProxy $admin): void {
-        $admin->get('/users', [UserController::class, 'index']);
-        $admin->post('/users', [UserController::class, 'create']);
-        $admin->get('/users/{id:[0-9]+}', [UserController::class, 'show']);
-        $admin->put('/users/{id:[0-9]+}', [UserController::class, 'update']);
-        $admin->delete('/users/{id:[0-9]+}', [UserController::class, 'delete']);
+    $app->group('/api/admin', function (RouteCollectorProxy $admin) use ($id): void {
+        // CRUD standard: GET/POST sulla collezione, GET/PUT/DELETE sul singolo elemento.
+        $resources = [
+            'users' => UserController::class,
+            'articles' => ArticleController::class,
+            'categories' => CategoryController::class,
+            'tags' => TagController::class,
+            'menu-items' => MenuItemController::class,
+            'blocks' => BlockController::class,
+            'redirects' => RedirectController::class,
+        ];
+        foreach ($resources as $name => $controller) {
+            $admin->get("/{$name}", [$controller, 'index']);
+            $admin->post("/{$name}", [$controller, 'create']);
+            $admin->get("/{$name}/{$id}", [$controller, 'show']);
+            $admin->put("/{$name}/{$id}", [$controller, 'update']);
+            $admin->delete("/{$name}/{$id}", [$controller, 'delete']);
+        }
+
+        $admin->post("/articles/{$id}/restore", [ArticleController::class, 'restore']);
+        $admin->post("/articles/{$id}/duplicate", [ArticleController::class, 'duplicate']);
+        $admin->put('/categories/tree', [CategoryController::class, 'tree']);
+        $admin->put('/menu-items/tree', [MenuItemController::class, 'tree']);
+        $admin->post("/tags/{$id}/merge", [TagController::class, 'merge']);
+        $admin->post('/redirects/import', [RedirectController::class, 'import']);
+        $admin->get('/not-found', [RedirectController::class, 'notFound']);
+        $admin->get('/settings', [SettingsController::class, 'show']);
+        $admin->put('/settings', [SettingsController::class, 'update']);
+        $admin->get('/audit-log', [AuditLogController::class, 'index']);
 
         $admin->get('/system/migrations', [SystemController::class, 'migrations']);
         $admin->post('/system/migrate', [SystemController::class, 'migrate']);

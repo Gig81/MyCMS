@@ -22,10 +22,10 @@ describe('basePath', () => {
   });
 
   it('usa il prefisso iniettato dal backend', () => {
-    setMeta('/Pubblica/CMS');
+    setMeta('/Cartella/Cms');
 
-    expect(basePath()).toBe('/Pubblica/CMS');
-    expect(withBase('/api/health')).toBe('/Pubblica/CMS/api/health');
-    expect(withBase('api/health')).toBe('/Pubblica/CMS/api/health');
+    expect(basePath()).toBe('/Cartella/Cms');
+    expect(withBase('/api/health')).toBe('/Cartella/Cms/api/health');
+    expect(withBase('api/health')).toBe('/Cartella/Cms/api/health');
   });
 });

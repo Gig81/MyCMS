@@ -100,7 +100,7 @@ final class HttpBehaviourTest extends IntegrationTestCase
     #[Test]
     public function stessaApiInSottocartella(): void
     {
-        $this->withBasePath('/Pubblica/CMS');
+        $this->withBasePath('/Cartella/Cms');
         $this->createUser('mario');
 
         $this->login('mario')->assertStatus(200);
@@ -121,7 +121,7 @@ final class HttpBehaviourTest extends IntegrationTestCase
     }
 
     #[Test]
-    public function laManutenzionePulisceSessioniTentativiETokenScaduti(): void
+    public function laManutenzionePulisceSessioniTentativiTokenE404Scaduti(): void
     {
         $user = $this->createUser('mario');
         $now = $this->clock->now();
@@ -136,6 +136,9 @@ final class HttpBehaviourTest extends IntegrationTestCase
         $this->db()->execute("INSERT INTO contact_messages (name, email, subject, message, created_at) VALUES ('a', 'a@example.com', 's', 'm', ?), ('b', 'b@example.com', 's', 'm', ?)", [
             $now->modify('-13 months')->format('Y-m-d H:i:s'), $recent,
         ]);
+        $this->db()->execute("INSERT INTO not_found_log (path, hits, first_seen_at, last_seen_at) VALUES ('/vecchio', 1, ?, ?), ('/recente', 1, ?, ?)", [
+            $now->modify('-100 days')->format('Y-m-d H:i:s'), $now->modify('-91 days')->format('Y-m-d H:i:s'), $old, $recent,
+        ]);
 
         $maintenance = $this->container()->get(Maintenance::class);
         \assert($maintenance instanceof Maintenance);
@@ -145,6 +148,7 @@ final class HttpBehaviourTest extends IntegrationTestCase
         self::assertSame(1, $result['login_attempts']);
         self::assertSame(1, $result['password_resets']);
         self::assertSame(1, $result['contact_messages']);
+        self::assertSame(1, $result['not_found_log']);
         self::assertSame('recente', $this->db()->fetchValue('SELECT id FROM sessions'));
     }
 }
