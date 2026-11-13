@@ -81,6 +81,31 @@
   outline-color: var(--color-header-text);
 }
 
+/* Header e footer sempre visibili (P1), da tablet in su; sul telefono occuperebbero troppo schermo.
+   Scorre solo la finestra, con un'unica barra: contenuto e sidebar si muovono insieme tra i due.
+   --header-height e --footer-height sono misurate in Layout.tsx (trackHeight). */
+@media (min-width: 56rem) {
+  .header,
+  .footer {
+    position: sticky;
+    z-index: 50; /* sopra il contenuto, sotto il lightbox (100) e il link "Vai al contenuto" (200) */
+  }
+
+  .header {
+    top: 0;
+  }
+
+  .footer {
+    bottom: 0;
+  }
+
+  /* Le ancore e il focus non finiscono sotto header o footer. */
+  :global(html) {
+    scroll-padding-top: calc(var(--header-height, 0px) + 1rem);
+    scroll-padding-bottom: calc(var(--footer-height, 0px) + 1rem);
+  }
+}
+
 @media (max-width: 55.99rem) {
   .headerInner {
     grid-template-columns: 1fr auto;
@@ -193,6 +218,13 @@
   gap: 2rem;
   padding-block: 2.5rem;
   font-size: 0.95rem;
+}
+
+/* Da 56rem il footer è sempre visibile (vedi .header, .footer) e ruba spazio al contenuto: margini ridotti. */
+@media (min-width: 56rem) {
+  .footerInner {
+    padding-block: 0.75rem;
+  }
 }
 
 .footer a {

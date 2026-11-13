@@ -160,7 +160,7 @@ Convenzioni:
 
 | ID | Requisito |
 |---|---|
-| P1 | Layout responsive: header (titolo, tagline, menu principale, campo di ricerca), contenuto, sidebar (blocchi `sidebar`), footer (blocchi `footer` + menu) |
+| P1 | Layout responsive: header (titolo, tagline, menu principale, campo di ricerca), contenuto, sidebar (blocchi `sidebar`), footer (blocchi `footer` + menu). Da 56rem di larghezza in su header e footer restano sempre visibili (fissi in alto e in basso) e scorre solo la finestra, con un'unica barra: contenuto e sidebar si muovono insieme |
 | P2 | Menu principale fino a 3 livelli: a tendina su desktop, drawer su mobile. Mostra solo le voci pubblicate e accessibili all'utente corrente |
 | P3 | **Home**: slideshow da `home.slides` (autoplay disattivabile, controlli accessibili) + contenuto dell'articolo collegato alla voce `home` |
 | P4 | **Blog di categoria**: articoli pubblicati della categoria e delle sottocategorie, paginati (`?page=`), con introduzione e "Leggi tutto" se `body_html` non è vuoto. In evidenza in cima, poi per `published_at` decrescente |

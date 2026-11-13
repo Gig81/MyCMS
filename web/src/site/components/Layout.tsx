@@ -8,6 +8,31 @@ import styles from './Layout.module.css';
 import { Nav } from './Nav';
 import { RichHtml } from './RichHtml';
 
+/**
+ * Ref di header e footer fissi: ne pubblica l'altezza in una variabile CSS sulla radice del documento,
+ * usata da `scroll-padding-*` perché ancore e focus non finiscano sotto di loro. L'altezza cambia con
+ * tagline, menu, contenuto del footer e larghezza della finestra: si osserva con ResizeObserver.
+ */
+function trackHeight(variable: string) {
+  return (element: HTMLElement | null): (() => void) | undefined => {
+    if (element === null || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty(variable, `${String(element.offsetHeight)}px`);
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty(variable);
+    };
+  };
+}
+
+const trackHeaderHeight = trackHeight('--header-height');
+const trackFooterHeight = trackHeight('--footer-height');
+
 function SearchForm() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -68,7 +93,7 @@ export function Layout({ children }: { children: ReactNode }) {
       >
         Vai al contenuto
       </a>
-      <header className={styles.header}>
+      <header className={styles.header} ref={trackHeaderHeight}>
         <div className={styles.headerInner}>
           <div className={styles.brand}>
             <Link to="/" className={styles.siteTitle}>
@@ -90,7 +115,7 @@ export function Layout({ children }: { children: ReactNode }) {
           </aside>
         )}
       </div>
-      <footer className={styles.footer}>
+      <footer className={styles.footer} ref={trackFooterHeight}>
         <div className={styles.footerInner}>
           <Blocks blocks={blocks.footer} socialLinks={settings.social_links} />
           {blocks.footer.every((b) => b.type !== 'social_links') && (
