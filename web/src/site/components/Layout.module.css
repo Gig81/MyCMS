@@ -1,0 +1,279 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.loading {
+  padding: 2rem;
+}
+
+.skip {
+  position: absolute;
+  top: -10rem;
+  left: 1rem;
+  z-index: 200;
+  padding: 0.5rem 1rem;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+}
+
+.skip:focus {
+  top: 1rem;
+}
+
+.header {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.headerInner,
+.body,
+.footerInner {
+  width: 100%;
+  max-width: var(--content-width);
+  margin-inline: auto;
+  padding-inline: 1rem;
+}
+
+.headerInner {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.75rem 1.5rem;
+  align-items: center;
+  padding-block: 1rem;
+}
+
+.brand {
+  min-width: 0;
+}
+
+.siteTitle {
+  color: var(--color-text);
+  font-size: 1.6rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.tagline {
+  margin: 0;
+  color: var(--color-muted);
+}
+
+.headerInner > nav {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 55.99rem) {
+  .headerInner {
+    grid-template-columns: 1fr auto;
+  }
+
+  .headerInner > form {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .headerInner > nav {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+.body {
+  flex: 1;
+  display: grid;
+  gap: 2.5rem;
+  padding-block: 2rem;
+}
+
+@media (min-width: 60rem) {
+  .withSidebar {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+  }
+}
+
+.main:focus {
+  outline: none;
+}
+
+.main h1 {
+  margin-top: 0;
+  line-height: 1.2;
+}
+
+.sidebar {
+  display: grid;
+  align-content: start;
+  gap: 1.5rem;
+}
+
+.block {
+  padding: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.blockTitle {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.latest {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.latest time {
+  display: block;
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.textButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.footer {
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.footerInner {
+  display: grid;
+  gap: 1rem;
+  padding-block: 1.5rem;
+  color: var(--color-muted);
+}
+
+.footer .block {
+  border: 0;
+  padding: 0;
+}
+
+.social {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.socialLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.socialIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  border-radius: 50%;
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.meta {
+  margin: 0.25rem 0 1rem;
+  color: var(--color-muted);
+  font-size: 0.95rem;
+}
+
+.tag {
+  white-space: nowrap;
+}
+
+.articleList {
+  display: grid;
+  gap: 2rem;
+}
+
+.card {
+  padding-bottom: 1.5rem;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.featured {
+  padding: 1rem 1.25rem 1.5rem;
+  border: 2px solid var(--color-accent);
+  border-radius: var(--radius);
+}
+
+.cardTitle {
+  margin: 0;
+  font-size: 1.4rem;
+  line-height: 1.25;
+}
+
+.cardTitle a {
+  color: var(--color-text);
+  text-decoration: none;
+}
+
+.cardTitle a:hover {
+  text-decoration: underline;
+}
+
+.tableWrapper {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+}
+
+.table td:last-child,
+.table th:last-child {
+  text-align: right;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.pagination ul {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pagination a,
+.currentPage {
+  display: inline-block;
+  min-width: 2.25rem;
+  padding: 0.3rem 0.5rem;
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.currentPage {
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+}

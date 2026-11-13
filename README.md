@@ -2,7 +2,7 @@
 
 CMS per un sito personale di contenuti: applicazione React (sito pubblico + pannello di amministrazione), backend PHP solo API e database MySQL.
 
-> **Stato:** fasi F0 (fondamenta), F1 (nucleo backend), F2 (contenuti) e F3 (media e album) completate, solo lato API: sito pubblico e pannello arrivano con F4 e F5. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
+> **Stato:** fasi F0–F4 completate: backend, media e sito pubblico. Il pannello di amministrazione arriva con F5. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
 
 ## Funzionalità dell'MVP
 
@@ -91,6 +91,8 @@ I dati di esempio (categorie, articoli, tag, menu, blocchi, impostazioni, redire
 docker compose exec -w /var/www/html/api php php bin/mycms seed:demo           # su un DB senza contenuti
 docker compose exec -w /var/www/html/api php php bin/mycms seed:demo --fresh   # elimina e ricrea i contenuti (non gli utenti)
 ```
+
+Il seed crea anche l'utente registrato `socio` (password `Password-socio-di-prova`, solo per lo sviluppo) per provare l'area riservata. Il form dei contatti richiede `APP_KEY` nel `.env`: generala con `bin/mycms key:generate`. Le email inviate in sviluppo si leggono in Mailpit.
 
 I tipi TypeScript delle API si rigenerano da `api/openapi.yaml` con `docker compose exec node npm run api:types`.
 

@@ -98,10 +98,18 @@ jobs:
           mkdir -p api/public/media && chmod a+rwX api/public/media
           docker compose build php
           docker compose run --rm --no-deps -w /var/www/html/api php composer install --no-interaction --no-progress
+          sed -i "s|^APP_KEY=.*|APP_KEY=base64:$(openssl rand -base64 32)|" .env
           docker compose up -d --wait php mysql
-          for i in $(seq 1 30); do curl -sf http://localhost:8080/api/health && exit 0; sleep 2; done
-          docker compose logs php
-          exit 1
+          for i in $(seq 1 30); do curl -sf http://localhost:8080/api/health && break; sleep 2; done
+          curl -sf http://localhost:8080/api/health || { docker compose logs php; exit 1; }
+      - name: Dati di esempio (migrazioni, admin, seed)
+        run: |
+          app="docker compose exec -T -u www-data -w /var/www/html/api php php bin/mycms"
+          $app migrate
+          echo "$E2E_ADMIN_PASSWORD" | $app admin:create --username admin --email admin@example.com --password-stdin
+          $app seed:demo
+        env:
+          E2E_ADMIN_PASSWORD: Password-sviluppo-locale
       - uses: actions/setup-node@v4
         with:
           node-version: 22

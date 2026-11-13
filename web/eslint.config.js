@@ -26,5 +26,7 @@ export default tseslint.config(
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
     },
   },
+  // Punto d'ingresso: monta l'app e non esporta componenti.
+  { files: ['src/main.tsx'], rules: { 'react-refresh/only-export-components': 'off' } },
   prettier,
 );

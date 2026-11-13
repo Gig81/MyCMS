@@ -56,7 +56,7 @@ final readonly class PublicArticles
      * @param list<int>|null $categoryIds null = tutte le categorie visibili
      * @return array{0: list<Article>, 1: int}
      */
-    public function list(?array $categoryIds, bool $authenticated, int $page, int $perPage, ?int $tagId = null, ?bool $featured = null): array
+    public function list(?array $categoryIds, bool $authenticated, int $page, int $perPage, ?int $tagId = null, ?bool $featured = null, bool $featuredFirst = true): array
     {
         $filter = [
             'category_ids' => $categoryIds ?? $this->index->visibleCategoryIds($authenticated),
@@ -69,7 +69,7 @@ final readonly class PublicArticles
         if ($featured !== null) {
             $filter['featured'] = $featured;
         }
-        [$articles, $total] = $this->articles->publicList($filter, $page, $perPage);
+        [$articles, $total] = $this->articles->publicList($filter, $page, $perPage, $featuredFirst);
 
         return [$this->withTags($articles), $total];
     }

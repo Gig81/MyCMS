@@ -25,10 +25,13 @@ use MyCms\Domain\Content\BlockPosition;
 use MyCms\Domain\Content\BlockType;
 use MyCms\Domain\Content\MenuItemType;
 use MyCms\Domain\Content\Slug;
+use MyCms\Domain\User\Role;
 use MyCms\Http\Presenter\MediaPresenter;
 use MyCms\Infrastructure\Cache\ContentCache;
 use MyCms\Infrastructure\Database\Database;
 use MyCms\Infrastructure\Media\MediaStorage;
+use MyCms\Infrastructure\Persistence\UserRepository;
+use MyCms\Infrastructure\Security\PasswordHasher;
 
 /**
  * Dati di esempio (§11): categorie su 2 livelli, circa 30 articoli (con tabelle e video incorporati),
@@ -44,6 +47,10 @@ final readonly class DemoSeeder
         'article_tag', 'articles', 'tags', 'menu_items', 'categories', 'blocks', 'redirects', 'not_found_log', 'settings',
         'media_usage', 'album_photos', 'albums', 'media',
     ];
+
+    /** Utente registrato di prova, con una password nota: solo per lo sviluppo e gli E2E. */
+    public const DEMO_USER = 'socio';
+    public const DEMO_PASSWORD = 'Password-socio-di-prova';
 
     /** Album di esempio: titolo, data, numero di foto (20 in tutto, §11). */
     private const ALBUMS = [
@@ -86,7 +93,30 @@ final readonly class DemoSeeder
         private ContentCache $cache,
         private Database $db,
         private Clock $clock,
+        private UserRepository $users,
+        private PasswordHasher $hasher,
     ) {}
+
+    /**
+     * Utente registrato per provare l'area riservata (anche negli E2E). Password nota: solo sviluppo.
+     *
+     * @return int 1 se creato, 0 se esisteva già
+     */
+    private function demoUser(): int
+    {
+        if ($this->users->findByLogin(self::DEMO_USER) !== null) {
+            return 0;
+        }
+        $this->users->insert([
+            'username' => self::DEMO_USER,
+            'email' => self::DEMO_USER . '@example.com',
+            'display_name' => 'Socio di prova',
+            'password_hash' => $this->hasher->hash(self::DEMO_PASSWORD),
+            'role' => Role::Registered,
+        ], $this->clock->now());
+
+        return 1;
+    }
 
     public function hasContent(): bool
     {
@@ -245,6 +275,7 @@ final readonly class DemoSeeder
             'redirect' => 3,
             'album' => \count(self::ALBUMS),
             'foto' => \count($photos),
+            'utenti di prova' => $this->demoUser(),
         ];
     }
 

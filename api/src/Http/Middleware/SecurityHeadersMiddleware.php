@@ -15,8 +15,8 @@ use Psr\Http\Server\RequestHandlerInterface;
  * Header di sicurezza e di cache (§9.1, §9.2). Sull'hosting manca mod_headers: tutti gli header
  * delle risposte dinamiche vengono impostati qui.
  *
- * La CSP della shell HTML è provvisoria: in F2 aggiunge frame-src/img-src dalle allowlist
- * content.iframe_hosts e content.image_hosts.
+ * La shell HTML imposta la propria CSP con le allowlist delle impostazioni (ShellAction); quella
+ * qui sotto vale per le altre risposte HTML (errori, sitemap).
  */
 final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
 {

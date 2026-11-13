@@ -449,6 +449,45 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/contact/form-token': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Timestamp firmato per l'anti-spam del form dei contatti (P16) */
+    get: operations['getContactFormToken'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/contact': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Invio del form dei contatti (P15–P17)
+     * @description Campi obbligatori e consenso privacy verificati (422). Anti-spam (P16): honeypot `website`,
+     *     almeno 3 secondi tra `form-token` e invio, al massimo 3 URL, 3 invii all'ora e 10 al giorno per IP.
+     *     Un messaggio scartato riceve la stessa risposta 202 di uno accettato.
+     */
+    post: operations['sendContactMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/media': {
     parameters: {
       query?: never;
@@ -1344,7 +1383,10 @@ export interface components {
         tagline: string;
         footer_html: string;
         default_description: string;
-        home_slides: components['schemas']['HomeSlide'][];
+        /** @description Slide della home (P3) con l'immagine */
+        home_slides: (components['schemas']['HomeSlide'] & {
+          image: components['schemas']['Image'];
+        })[];
         social_links: components['schemas']['SocialLink'][];
       };
       menu: components['schemas']['NavItem'][];
@@ -2439,6 +2481,69 @@ export interface operations {
       };
       401: components['responses']['Problem'];
       404: components['responses']['Problem'];
+    };
+  };
+  getContactFormToken: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Token da rinviare in `form_token` */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            form_token: string;
+          };
+        };
+      };
+    };
+  };
+  sendContactMessage: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          name: string;
+          /** Format: email */
+          email: string;
+          subject: string;
+          message: string;
+          /** @constant */
+          privacy: true;
+          form_token: string;
+          /** @description Honeypot: deve restare vuoto */
+          website?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Messaggio preso in carico */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            message: string;
+          };
+        };
+      };
+      403: components['responses']['Problem'];
+      422: components['responses']['ValidationProblem'];
     };
   };
   adminListMedia: {

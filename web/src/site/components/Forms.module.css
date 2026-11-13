@@ -1,0 +1,110 @@
+.form {
+  display: grid;
+  gap: 1rem;
+  max-width: 34rem;
+}
+
+.compact {
+  gap: 0.6rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.label {
+  font-weight: 600;
+}
+
+.input {
+  width: 100%;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.input[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+textarea.input {
+  min-height: 9rem;
+  resize: vertical;
+}
+
+.checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.checkbox input {
+  margin-top: 0.35rem;
+}
+
+.error {
+  color: var(--color-error);
+  font-size: 0.95rem;
+}
+
+.success {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--color-ok);
+  background: var(--color-surface);
+}
+
+.alert {
+  padding: 0.75rem 1rem;
+  border-left: 4px solid var(--color-error);
+  background: var(--color-surface);
+}
+
+.button {
+  justify-self: start;
+  padding: 0.6rem 1.2rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: var(--color-accent);
+  color: var(--color-accent-contrast);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.linkButton {
+  justify-self: start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Campo trappola per i bot (P16): fuori dallo schermo, non raggiungibile da tastiera. */
+.honeypot {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+.search {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.search .input {
+  min-width: 0;
+}

@@ -1,0 +1,234 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MyCms\Http\Action;
+
+use MyCms\Application\Settings\Settings;
+use MyCms\Application\Site\SiteData;
+use MyCms\Config;
+use MyCms\Domain\User\User;
+use MyCms\Http\Attr;
+use MyCms\Http\BasePath;
+use MyCms\Http\PublicPath;
+use MyCms\Seo\NoscriptContent;
+use MyCms\Seo\PathResolver;
+use MyCms\Seo\Resolution;
+use MyCms\Seo\ShellDocument;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Slim\Exception\HttpNotFoundException;
+
+/**
+ * ShellRenderer (§4, §9.3): risponde a ogni path non-API con l'index.html della SPA, arricchito
+ * lato server così che il SEO non dipenda da JavaScript.
+ *
+ * - redirect configurati e forme non canoniche → 301/302 con Location relativa all'host (lo schema
+ *   https del proxy viene conservato dal browser);
+ * - contenuto → 200 con title, meta, canonical, Open Graph, <noscript> e stato iniziale;
+ * - non trovato → 404, contenuto riservato a un ospite → 401, pagina rimossa → 410, sempre con la shell
+ *   (la SPA mostra la pagina di errore o il form di login);
+ * - /admin e /setup → shell senza risoluzione, noindex.
+ *
+ * Stato iniziale (`<script id="__INITIAL__">`): { path, status, site, page } dove page è
+ * { type, data, meta } oppure { problem }.
+ */
+final readonly class ShellAction
+{
+    private const NOINDEX_PREFIXES = ['/admin', '/setup', '/accedi', '/cerca'];
+
+    public function __construct(
+        private PathResolver $resolver,
+        private SiteData $site,
+        private Settings $settings,
+        private Config $config,
+        private PublicPath $publicPath,
+        private BasePath $basePath,
+    ) {}
+
+    public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $requestPath = $request->getUri()->getPath();
+        $path = $this->basePath->strip($requestPath);
+        if ($path === '/api' || str_starts_with($path, '/api/')) {
+            throw new HttpNotFoundException($request);
+        }
+        // Installazione in sottocartella richiesta senza slash finale: "/cms" → "/cms/" (§8). Location
+        // relativa all'host, così il redirect non perde lo schema https del proxy.
+        if ($this->basePath->value !== '' && $requestPath === $this->basePath->value) {
+            return $response->withStatus(301)->withHeader('Location', $this->basePath->value . '/' . self::queryString($request));
+        }
+
+        $user = $request->getAttribute(Attr::USER);
+        $user = $user instanceof User ? $user : null;
+        $site = $this->site->payload($user);
+        $siteName = (string) ($site['settings']['title'] ?? 'MyCms');
+
+        if ($path === '/admin' || str_starts_with($path, '/admin/') || $path === '/setup') {
+            $title = $path === '/setup' ? 'Configurazione iniziale' : 'Amministrazione';
+
+            return $this->shell($response, 200, $path, $site, ['type' => 'app', 'app' => $path === '/setup' ? 'setup' : 'admin'], [
+                'title' => "{$title} · {$siteName}", 'description' => '', 'canonical' => null, 'robots' => 'noindex',
+                'image' => null, 'type' => 'website', 'siteName' => $siteName,
+            ], '', $user);
+        }
+
+        $query = [];
+        foreach ($request->getQueryParams() as $name => $value) {
+            if (\is_string($value)) {
+                $query[(string) $name] = $value;
+            }
+        }
+        $referer = $request->getHeaderLine('Referer');
+        $resolution = $this->resolver->resolve($path, $query, $user !== null, $referer !== '' ? $referer : null);
+
+        if ($resolution->isRedirect()) {
+            $location = (string) $resolution->location;
+            if (!preg_match('#^https?://#i', $location)) {
+                $location = $this->basePath->value . $location;
+            }
+
+            return $response->withStatus($resolution->status)->withHeader('Location', $location)->withHeader('Cache-Control', 'no-cache');
+        }
+
+        if ($resolution->problem !== null) {
+            [$title, $text] = match ($resolution->problem) {
+                'login-required' => ['Accesso riservato', 'Questo contenuto è riservato agli utenti registrati: accedi per continuare.'],
+                'gone' => ['Pagina rimossa', 'Questa pagina non è più disponibile.'],
+                default => ['Pagina non trovata', 'La pagina richiesta non esiste o è stata spostata.'],
+            };
+
+            return $this->shell($response, $resolution->status, $path, $site, ['problem' => $resolution->problem], [
+                'title' => "{$title} · {$siteName}", 'description' => '', 'canonical' => null, 'robots' => 'noindex',
+                'image' => null, 'type' => 'website', 'siteName' => $siteName,
+            ], (new NoscriptContent($this->basePath->value))->render($site, null, [], $title) . '<p>' . ShellDocument::e($text) . '</p>', $user);
+        }
+
+        $meta = $resolution->meta ?? ['title' => '', 'description' => '', 'canonical' => $path, 'robots' => 'index'];
+        $pageTitle = $meta['title'] !== '' && $meta['title'] !== $siteName ? "{$meta['title']} · {$siteName}" : $siteName;
+        $robots = $meta['robots'] === 'noindex' || $this->noindexPath($path) ? 'noindex' : 'index';
+
+        return $this->shell($response, 200, $path, $site, [
+            'type' => $resolution->type,
+            'data' => $resolution->data === [] ? new \stdClass() : $resolution->data,
+            'meta' => $meta,
+        ], [
+            'title' => $pageTitle,
+            'description' => $meta['description'],
+            'canonical' => $this->absolute($meta['canonical']),
+            'robots' => $robots,
+            'image' => $this->image($resolution),
+            'type' => $resolution->type === 'article' ? 'article' : 'website',
+            'siteName' => $siteName,
+        ], (new NoscriptContent($this->basePath->value))->render($site, $resolution->type, $resolution->data, $meta['title'] !== '' ? $meta['title'] : $siteName), $user);
+    }
+
+    /**
+     * @param array<string, mixed> $site
+     * @param array<string, mixed> $page
+     * @param array{title: string, description: string, canonical: ?string, robots: string, image: ?string, type: string, siteName: string} $meta
+     */
+    private function shell(ResponseInterface $response, int $status, string $path, array $site, array $page, array $meta, string $noscript, ?User $user): ResponseInterface
+    {
+        $html = ShellDocument::render($this->template(), $this->basePath->value, $meta, $noscript, [
+            'path' => $path,
+            'status' => $status,
+            'site' => $site,
+            'page' => $page,
+        ]);
+        $response->getBody()->write($html);
+        $response = $response
+            ->withStatus($status)
+            ->withHeader('Content-Type', 'text/html; charset=utf-8')
+            ->withHeader('Cache-Control', $user === null ? 'no-cache' : 'private, no-cache')
+            ->withHeader('Content-Security-Policy', $this->contentSecurityPolicy());
+        if ($meta['robots'] === 'noindex') {
+            $response = $response->withHeader('X-Robots-Tag', 'noindex');
+        }
+
+        return $response;
+    }
+
+    /** CSP della shell (§9.1): iframe e immagini esterne solo dalle allowlist delle impostazioni. */
+    private function contentSecurityPolicy(): string
+    {
+        $https = static fn(array $hosts): string => implode('', array_map(static fn(string $h): string => ' https://' . $h, $hosts));
+
+        return "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" . $https($this->settings->stringList('content.image_hosts'))
+            . "; frame-src 'self'" . $https($this->settings->stringList('content.iframe_hosts'))
+            . "; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
+    }
+
+    private function noindexPath(string $path): bool
+    {
+        foreach (self::NOINDEX_PREFIXES as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** URL assoluto da un path dell'applicazione (APP_URL contiene già il prefisso). */
+    private function absolute(string $path): string
+    {
+        return $this->config->appUrl() . ($path === '/' ? '/' : $path);
+    }
+
+    /** Immagine per Open Graph (§9.3): la prima del contenuto, oppure la copertina dell'album. */
+    private function image(Resolution $resolution): ?string
+    {
+        $data = $resolution->data;
+        $article = $data['article'] ?? null;
+        if (\is_array($article)) {
+            $html = (string) ($article['intro_html'] ?? '') . (string) ($article['body_html'] ?? '');
+            if (preg_match('/<img[^>]+src="([^"]+)"/i', $html, $m) === 1) {
+                $src = html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5);
+
+                return preg_match('#^https?://#i', $src) === 1 ? $src : $this->config->appUrl() . '/' . ltrim($src, '/');
+            }
+        }
+        $album = $data['album'] ?? null;
+        $cover = \is_array($album) ? ($album['cover'] ?? null) : null;
+        if (\is_array($cover)) {
+            return $this->variantUrl($cover);
+        }
+
+        return null;
+    }
+
+    /**
+     * @param array<mixed> $image Image di MediaPresenter
+     */
+    private function variantUrl(array $image): ?string
+    {
+        foreach (['large', 'medium', 'original'] as $name) {
+            $urls = $image['variants'][$name]['urls'] ?? null;
+            if (\is_array($urls) && $urls !== []) {
+                $first = (string) reset($urls);
+
+                return $this->absolute($first);
+            }
+        }
+
+        return null;
+    }
+
+    private function template(): string
+    {
+        $file = $this->publicPath->path . '/index.html';
+        $html = is_file($file) ? file_get_contents($file) : false;
+
+        return \is_string($html) ? $html : '<!doctype html><html lang="it"><head><meta charset="utf-8"><title>MyCms</title></head>'
+            . '<body><div id="root"></div><p>Frontend non compilato: in sviluppo usa il dev server Vite (porta 5173) '
+            . 'oppure esegui <code>npm run build</code> in <code>web/</code>.</p></body></html>';
+    }
+
+    private static function queryString(ServerRequestInterface $request): string
+    {
+        $query = $request->getUri()->getQuery();
+
+        return $query === '' ? '' : '?' . $query;
+    }
+}

@@ -3,7 +3,8 @@
 declare(strict_types=1);
 
 use MyCms\Http\Action\HealthAction;
-use MyCms\Http\Action\SpaFallbackAction;
+use MyCms\Http\Action\SeoFilesAction;
+use MyCms\Http\Action\ShellAction;
 use MyCms\Http\Controller\Admin\AlbumController;
 use MyCms\Http\Controller\Admin\ArticleController;
 use MyCms\Http\Controller\Admin\AuditLogController;
@@ -17,6 +18,7 @@ use MyCms\Http\Controller\Admin\SystemController;
 use MyCms\Http\Controller\Admin\TagController;
 use MyCms\Http\Controller\Admin\UserController;
 use MyCms\Http\Controller\AuthController;
+use MyCms\Http\Controller\ContactController;
 use MyCms\Http\Controller\PublicContentController;
 use MyCms\Http\Controller\SetupController;
 use MyCms\Http\Controller\SiteController;
@@ -44,6 +46,8 @@ return static function (App $app): void {
     $app->get("/api/categories/{$id}", [PublicContentController::class, 'category']);
     $app->get('/api/tags/{slug:[a-z0-9-]+}', [PublicContentController::class, 'tag']);
     $app->get('/api/search', [PublicContentController::class, 'search']);
+    $app->get('/api/contact/form-token', [ContactController::class, 'formToken']);
+    $app->post('/api/contact', [ContactController::class, 'submit']);
     $app->get('/api/albums', [PublicContentController::class, 'albums']);
     $app->get('/api/albums/{slug:[a-z0-9-]+}', [PublicContentController::class, 'album']);
 
@@ -99,5 +103,9 @@ return static function (App $app): void {
 
     // Deve restare l'ultima rotta: ogni path non-API riceve la shell della SPA. Il lookahead esclude
     // /api, così un metodo qualsiasi su un path API inesistente risponde 404 e non 405.
-    $app->get('/{path:(?!api(?:/|$)).*}', SpaFallbackAction::class);
+    $app->get('/sitemap.xml', [SeoFilesAction::class, 'sitemap']);
+    $app->get('/robots.txt', [SeoFilesAction::class, 'robots']);
+    $app->get('/{path:(?!api(?:/|$)).*}', ShellAction::class);
+    // Sottocartella senza slash finale ("/cms"): dopo aver tolto il prefisso il path è vuoto.
+    $app->get('', ShellAction::class);
 };

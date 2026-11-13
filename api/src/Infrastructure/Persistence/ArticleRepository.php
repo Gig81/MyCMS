@@ -106,7 +106,7 @@ final readonly class ArticleRepository
      * @param PublicFilter $filter
      * @return array{0: list<Article>, 1: int}
      */
-    public function publicList(array $filter, int $page, int $perPage): array
+    public function publicList(array $filter, int $page, int $perPage, bool $featuredFirst = true): array
     {
         [$whereSql, $params] = $this->publicWhere($filter);
         $total = (int) $this->db->fetchValue("SELECT COUNT(*) FROM articles a {$whereSql}", $params);
@@ -115,7 +115,7 @@ final readonly class ArticleRepository
         }
         $rows = $this->db->fetchAll(
             'SELECT ' . self::BASE . ' ' . self::FROM . " {$whereSql}
-             ORDER BY a.is_featured DESC, a.published_at DESC, a.id DESC LIMIT :limit OFFSET :offset",
+             ORDER BY " . ($featuredFirst ? 'a.is_featured DESC, ' : '') . 'a.published_at DESC, a.id DESC LIMIT :limit OFFSET :offset',
             $params + ['limit' => $perPage, 'offset' => ($page - 1) * $perPage],
         );
 
@@ -145,6 +145,53 @@ final readonly class ArticleRepository
         );
 
         return [array_map(self::hydrate(...), $rows), $total];
+    }
+
+    /**
+     * Articoli pubblici per la sitemap: solo id, slug, categoria e data di modifica.
+     *
+     * @param list<int> $categoryIds categorie visibili agli ospiti
+     * @return list<array{id: int, slug: string, category_id: int, updated_at: DateTimeImmutable}>
+     */
+    public function sitemapEntries(array $categoryIds, DateTimeImmutable $now): array
+    {
+        if ($categoryIds === []) {
+            return [];
+        }
+        $rows = $this->db->fetchAll(
+            "SELECT id, slug, category_id, updated_at FROM articles
+             WHERE status = 'published' AND published_at <= ? AND access = 'public' AND category_id IN (" . Row::placeholders($categoryIds) . ')
+             ORDER BY published_at DESC LIMIT 45000',
+            [Dates::toDb($now), ...$categoryIds],
+        );
+
+        return array_map(static fn(array $row): array => [
+            'id' => Row::int($row, 'id'),
+            'slug' => Row::string($row, 'slug'),
+            'category_id' => Row::int($row, 'category_id'),
+            'updated_at' => Row::date($row, 'updated_at'),
+        ], $rows);
+    }
+
+    /**
+     * Id dei tag con almeno un articolo pubblico (per la sitemap).
+     *
+     * @param list<int> $categoryIds
+     * @return list<array{id: int, slug: string}>
+     */
+    public function publicTags(array $categoryIds, DateTimeImmutable $now): array
+    {
+        if ($categoryIds === []) {
+            return [];
+        }
+        $rows = $this->db->fetchAll(
+            "SELECT DISTINCT t.id, t.slug FROM tags t JOIN article_tag at ON at.tag_id = t.id JOIN articles a ON a.id = at.article_id
+             WHERE a.status = 'published' AND a.published_at <= ? AND a.access = 'public' AND a.category_id IN (" . Row::placeholders($categoryIds) . ')
+             ORDER BY t.slug',
+            [Dates::toDb($now), ...$categoryIds],
+        );
+
+        return array_map(static fn(array $row): array => ['id' => Row::int($row, 'id'), 'slug' => Row::string($row, 'slug')], $rows);
     }
 
     /**

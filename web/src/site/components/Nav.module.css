@@ -1,0 +1,181 @@
+.nav {
+  position: relative;
+}
+
+.drawerToggle {
+  display: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.burger,
+.burger::before,
+.burger::after {
+  display: block;
+  width: 1.1rem;
+  height: 2px;
+  background: currentColor;
+}
+
+.burger {
+  position: relative;
+}
+
+.burger::before,
+.burger::after {
+  content: '';
+  position: absolute;
+  left: 0;
+}
+
+.burger::before {
+  top: -6px;
+}
+
+.burger::after {
+  top: 6px;
+}
+
+.level1 {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  position: relative;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+}
+
+.link {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: var(--radius);
+  color: var(--color-text);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.link:hover {
+  background: var(--color-surface);
+}
+
+.current {
+  color: var(--color-accent);
+  box-shadow: inset 0 -2px 0 var(--color-accent);
+}
+
+.subToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: -0.25rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.chevron {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.expanded > .row .chevron {
+  transform: translateY(2px) rotate(-135deg);
+}
+
+.submenu {
+  display: none;
+  margin: 0;
+  padding: 0.25rem;
+  list-style: none;
+}
+
+.expanded > .submenu {
+  display: block;
+}
+
+/* Desktop: sottomenu a tendina, aperti anche al passaggio del mouse. */
+@media (min-width: 56rem) {
+  .submenu {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 20;
+    min-width: 14rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-bg);
+    box-shadow: var(--shadow);
+  }
+
+  .nested {
+    top: 0;
+    left: 100%;
+  }
+
+  .item:hover > .submenu {
+    display: block;
+  }
+}
+
+/* Mobile: drawer a tutta larghezza, sottomenu a fisarmonica. */
+@media (max-width: 55.99rem) {
+  .drawerToggle {
+    display: inline-flex;
+  }
+
+  .level1 {
+    display: none;
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 30;
+    flex-direction: column;
+    width: min(22rem, calc(100vw - 2rem));
+    max-height: calc(100vh - 6rem);
+    overflow-y: auto;
+    padding: 0.5rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius);
+    background: var(--color-bg);
+    box-shadow: var(--shadow);
+  }
+
+  .open {
+    display: flex;
+  }
+
+  .row {
+    justify-content: space-between;
+  }
+
+  .link {
+    flex: 1;
+  }
+
+  .submenu {
+    padding-left: 1rem;
+  }
+}

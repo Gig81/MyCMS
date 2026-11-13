@@ -45,8 +45,9 @@ final class SeedDemoCommand extends Command
             return self::FAILURE;
         }
         foreach ($counts as $type => $count) {
-            $output->writeln(\sprintf('  %-14s %d', $type, $count));
+            $output->writeln(\sprintf('  %-16s %d', $type, $count));
         }
+        $output->writeln(\sprintf('Utente registrato di prova: %s / %s (solo sviluppo).', DemoSeeder::DEMO_USER, DemoSeeder::DEMO_PASSWORD));
         $output->writeln('<info>Dati di esempio creati.</info>');
 
         return self::SUCCESS;

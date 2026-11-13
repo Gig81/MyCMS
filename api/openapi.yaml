@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MyCms API
-  version: 0.3.0
+  version: 0.4.0
   description: |
     API JSON di MyCms (§7 del piano). I path sono relativi alla cartella di installazione
     (es. `/cartella/cms/api/...` se MyCms è in una sottocartella).
@@ -612,6 +612,61 @@ paths:
               schema: { $ref: '#/components/schemas/Album' }
         '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
+
+  /api/contact/form-token:
+    get:
+      tags: [Sito]
+      summary: Timestamp firmato per l'anti-spam del form dei contatti (P16)
+      operationId: getContactFormToken
+      responses:
+        '200':
+          description: Token da rinviare in `form_token`
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [form_token]
+                properties:
+                  form_token: { type: string }
+
+  /api/contact:
+    post:
+      tags: [Sito]
+      summary: Invio del form dei contatti (P15–P17)
+      description: |
+        Campi obbligatori e consenso privacy verificati (422). Anti-spam (P16): honeypot `website`,
+        almeno 3 secondi tra `form-token` e invio, al massimo 3 URL, 3 invii all'ora e 10 al giorno per IP.
+        Un messaggio scartato riceve la stessa risposta 202 di uno accettato.
+      operationId: sendContactMessage
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, subject, message, privacy, form_token]
+              properties:
+                name: { type: string, maxLength: 200 }
+                email: { type: string, format: email, maxLength: 190 }
+                subject: { type: string, maxLength: 300 }
+                message: { type: string, maxLength: 5000 }
+                privacy: { type: boolean, const: true }
+                form_token: { type: string }
+                website: { type: string, description: 'Honeypot: deve restare vuoto' }
+      responses:
+        '202':
+          description: Messaggio preso in carico
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
 
   /api/admin/media:
     get:
@@ -2087,7 +2142,16 @@ components:
             tagline: { type: string }
             footer_html: { type: string }
             default_description: { type: string }
-            home_slides: { type: array, items: { $ref: '#/components/schemas/HomeSlide' } }
+            home_slides:
+              type: array
+              description: Slide della home (P3) con l'immagine
+              items:
+                allOf:
+                  - $ref: '#/components/schemas/HomeSlide'
+                  - type: object
+                    required: [image]
+                    properties:
+                      image: { $ref: '#/components/schemas/Image' }
             social_links: { type: array, items: { $ref: '#/components/schemas/SocialLink' } }
         menu: { type: array, items: { $ref: '#/components/schemas/NavItem' } }
         blocks:

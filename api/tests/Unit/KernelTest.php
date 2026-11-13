@@ -58,17 +58,6 @@ final class KernelTest extends TestCase
     }
 
     #[Test]
-    public function unPathNonApiRiceveLaShellDellaSpa(): void
-    {
-        file_put_contents($this->publicDir . '/index.html', '<!doctype html><div id="root"></div>');
-
-        $response = $this->handle('/moto/viaggi');
-
-        self::assertSame(200, $response->getStatusCode());
-        self::assertStringContainsString('<div id="root"></div>', (string) $response->getBody());
-    }
-
-    #[Test]
     public function unaRottaApiInesistenteRisponde404(): void
     {
         self::assertSame(404, $this->handle('/api/inesistente')->getStatusCode());
@@ -81,35 +70,6 @@ final class KernelTest extends TestCase
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(404, $this->handle('/Cartella/Cms/api/inesistente', basePath: '/Cartella/Cms')->getStatusCode());
-    }
-
-    #[Test]
-    public function inSottocartellaLaShellPuntaAgliAssetSottoIlPrefisso(): void
-    {
-        file_put_contents(
-            $this->publicDir . '/index.html',
-            '<!doctype html><html><head><script type="module" src="./assets/index-abc.js"></script>'
-            . '<link rel="stylesheet" href="./assets/index-abc.css"></head><body></body></html>',
-        );
-
-        $html = (string) $this->handle('/Cartella/Cms/moto/viaggi', basePath: '/Cartella/Cms')->getBody();
-
-        self::assertStringContainsString('src="/Cartella/Cms/assets/index-abc.js"', $html);
-        self::assertStringContainsString('href="/Cartella/Cms/assets/index-abc.css"', $html);
-        self::assertStringContainsString('<meta name="mycms-base" content="/Cartella/Cms"></head>', $html);
-        self::assertStringContainsString('<base href="/Cartella/Cms/">', $html);
-    }
-
-    #[Test]
-    public function allaRadiceIlMetaBaseEVuoto(): void
-    {
-        file_put_contents($this->publicDir . '/index.html', '<html><head><script src="./assets/a.js"></script></head></html>');
-
-        $html = (string) $this->handle('/')->getBody();
-
-        self::assertStringContainsString('src="/assets/a.js"', $html);
-        self::assertStringContainsString('<meta name="mycms-base" content="">', $html);
-        self::assertStringContainsString('<base href="/">', $html);
     }
 
     /**

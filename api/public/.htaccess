@@ -1,8 +1,13 @@
 Options -Indexes -MultiViews
 DirectoryIndex index.php
+# Senza DirectorySlash Apache reindirizzerebbe "/cartella" a "http://.../cartella/" con lo schema che
+# vede lui (http dietro il proxy HTTPS): lo slash finale lo aggiunge index.php con una Location relativa (§8).
+DirectorySlash Off
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
+    # Con DirectorySlash Off le regole devono valere anche per la cartella senza slash finale.
+    RewriteOptions AllowNoSlash
 
     # File e cartelle nascosti (.env, .git, ...) mai serviti, tranne .well-known
     RewriteRule (^|/)\.(?!well-known/) - [F,L]

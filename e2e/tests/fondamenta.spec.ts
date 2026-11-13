@@ -2,12 +2,13 @@ import { expect, test } from '@playwright/test';
 
 // Path relativi al baseURL del progetto (radice o sottocartella): vedi playwright.config.ts.
 
-test('la home carica la SPA e vede l’API', async ({ page }) => {
-  await page.goto('./');
+test('la home carica il sito con header, menu e contenuto', async ({ page }) => {
+  const response = await page.goto('./');
 
-  await expect(page.getByRole('heading', { level: 1, name: 'MyCms' })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('raggiungibile');
-  await expect(page.getByRole('status')).not.toContainText('non raggiungibile');
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole('banner')).toBeVisible();
+  await expect(page.getByRole('main')).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1 })).toBeAttached();
 });
 
 test('GET api/health risponde 200 con il database raggiungibile', async ({ request }) => {
@@ -17,11 +18,11 @@ test('GET api/health risponde 200 con il database raggiungibile', async ({ reque
   expect(await response.json()).toEqual({ status: 'ok', checks: { database: 'ok' } });
 });
 
-test('qualunque path non-API riceve la shell della SPA', async ({ page }) => {
+test('un path inesistente riceve la shell con status 404', async ({ page }) => {
   const response = await page.goto('un/path/qualsiasi');
 
-  expect(response?.status()).toBe(200);
-  await expect(page.getByRole('status')).toContainText('raggiungibile');
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole('heading', { level: 1, name: 'Pagina non trovata' })).toBeVisible();
 });
 
 test('gli asset della shell sono serviti sotto la cartella di installazione', async ({

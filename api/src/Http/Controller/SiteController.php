@@ -7,7 +7,6 @@ namespace MyCms\Http\Controller;
 use MyCms\Application\Exception\ApiException;
 use MyCms\Application\Site\SiteData;
 use MyCms\Http\Json;
-use MyCms\Http\Presenter\UserPresenter;
 use MyCms\Seo\PathResolver;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
@@ -27,14 +26,7 @@ final readonly class SiteController
     /** Impostazioni pubbliche, menu, blocchi e utente corrente. */
     public function site(Request $request, Response $response): Response
     {
-        $user = self::currentUser($request);
-
-        return Json::respond($response, [
-            'settings' => $this->site->settings(),
-            'menu' => $this->site->menu($user !== null),
-            'blocks' => $this->site->blocks($user !== null),
-            'user' => $user === null ? null : UserPresenter::presentCurrent($user),
-        ]);
+        return Json::respond($response, $this->site->payload(self::currentUser($request)));
     }
 
     /**

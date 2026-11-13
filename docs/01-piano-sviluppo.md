@@ -1,6 +1,6 @@
 # MyCms: specifiche e piano di sviluppo dell'MVP
 
-> Versione 0.6 · 2026-11-13 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti); la 0.6 quelli di F3 (limiti degli upload, varianti, URL delle immagini nei contenuti)
+> Versione 0.7 · 2026-11-13 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti); la 0.6 quelli di F3 (limiti degli upload, varianti, URL delle immagini nei contenuti); la 0.7 quelli di F4 (shell, contatti, redirect della sottocartella)
 
 ## 1. Scopo e perimetro
 
@@ -239,7 +239,7 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | GET | `/api/albums/{slug}` | — |
 | GET | `/api/search?q=` | — |
 | GET | `/api/contact/form-token` | Timestamp firmato per l'anti-spam |
-| POST | `/api/contact` | Invio del form di contatto (CSRF + P16) |
+| POST | `/api/contact` | Invio del form di contatto (CSRF + P16). Campi mancanti o consenso assente: 422; messaggi accettati, spam e invii oltre il rate limit: sempre 202 con lo stesso messaggio. Lo spam viene salvato con `status=spam`, gli invii oltre il rate limit vengono ignorati |
 | GET | `/api/auth/csrf` | Token CSRF della sessione (necessario anche per il login) |
 | POST | `/api/auth/login` | Username o email + password |
 | POST | `/api/auth/logout` | — |
@@ -307,7 +307,7 @@ Regole:
 - la build di Vite usa asset relativi, che la shell rende assoluti sotto il prefisso. Il prefisso arriva alla SPA nel meta `mycms-base` e lo usano il router e il client API;
 - la shell dichiara `<base href="<prefisso>/">`: nei campi `*_html` immagini e link interni si salvano con URL relativi alla cartella di installazione (`media/2026/11/<uuid>/medium.jpg`, `moto/viaggi`), validi a qualunque profondità della pagina e dopo uno spostamento dell'installazione. Le API restituiscono gli URL delle immagini come gli altri (`/media/...`, senza prefisso) e, per l'editor, `html_src` nella forma relativa;
 - `APP_URL` contiene il prefisso (es. `https://www.example.com/cartella/cms`) e serve per gli URL assoluti (canonical, sitemap, OG, email);
-- la home è `<prefisso>/`: la richiesta senza slash finale viene reindirizzata da Apache (`DirectorySlash`). Da verificare in F4 che il redirect usi lo schema `https` del proxy.
+- la home è `<prefisso>/`. Dietro il proxy HTTPS il redirect di Apache (`DirectorySlash`) userebbe lo schema `http`: l'`.htaccess` lo disattiva (`DirectorySlash Off` con `RewriteOptions AllowNoSlash`) e la richiesta senza slash arriva a `index.php`, che risponde 301 con una `Location` relativa all'host. Tutti i redirect dell'applicazione usano `Location` relative, così il browser conserva lo schema.
 
 **Canonical:** per ogni contenuto c'è un solo URL canonico (la voce di menu più specifica). Le altre forme rispondono con un 301 verso il canonico. Ordine: voce che punta al contenuto; per articoli e categorie, la voce della categoria o dell'antenato più vicino seguita dal path relativo; altrimenti la forma fissa. Si considerano solo le voci pubblicate (con tutti gli antenati pubblicati).
 
@@ -374,7 +374,7 @@ Regole:
 
 ### 9.3 SEO
 
-- **Shell server-side** con:
+- **Shell server-side** (`Http\Action\ShellAction`): stesso index.html della build, con stato iniziale in `<script id="__INITIAL__">` (`{ path, status, site, page }`, così il primo rendering non chiama le API), CSP con le allowlist di §9.1, `X-Robots-Tag: noindex` sulle pagine noindex, status 404/401/410 per gli errori e:
   - `<title>`;
   - `meta description` (campo dedicato, altrimenti un estratto di 160 caratteri);
   - `link rel=canonical`;
@@ -382,7 +382,7 @@ Regole:
   - `<noscript>` con titolo e testo del contenuto;
   - `lang="it"`.
 - `sitemap.xml` generata con tutti i contenuti pubblici e `lastmod`.
-- `robots.txt` che esclude `/admin`, `/api`, `/accedi`, `/cerca`. I crawler leggono `robots.txt` solo alla radice del dominio: con l'installazione in sottocartella le stesse esclusioni si ottengono con `X-Robots-Tag: noindex` / `<meta name="robots">`, sempre emessi. La sitemap si registra in Search Console.
+- `robots.txt` che esclude `/admin`, `/api`, `/accedi`, `/cerca`, `/setup`. I crawler leggono `robots.txt` solo alla radice del dominio: con l'installazione in sottocartella le stesse esclusioni si ottengono con `X-Robots-Tag: noindex` / `<meta name="robots">`, sempre emessi. La sitemap si registra in Search Console.
 - Contenuti `registered` esclusi da sitemap e ricerca pubblica, con `noindex`.
 
 ### 9.4 Accessibilità
@@ -444,6 +444,8 @@ MEDIA_PATH=          # default <public>/media
   - unit (dominio, sanitizer, generazione di slug e path);
   - integrazione su un DB MySQL reale ricreato dalle migrazioni (repository, API, permessi, CSRF, rate limit, upload).
 - **Test frontend:** componenti (editor, albero del menu, lightbox, coda di upload).
+- **Dati per gli E2E:** il seed crea anche l'utente registrato `socio` (password nota, solo sviluppo); la CI crea l'admin e carica il seed prima degli E2E.
+- **Lighthouse:** va misurato con i file copiati nel container (non con il bind mount, lento su Windows) e dietro un proxy HTTPS. In F4: 100 in tutte le categorie su home, articolo e album (mobile).
 - **E2E (Playwright):**
   - navigazione da menu, articolo, album con lightbox, ricerca;
   - login nell'area riservata;
