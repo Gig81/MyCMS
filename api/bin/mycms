@@ -3,27 +3,24 @@
 
 declare(strict_types=1);
 
-// CLI di MyCms. I comandi (migrate, admin:create, seed:demo, backup:db) arrivano dalla fase F1.
+// CLI di MyCms: migrazioni, creazione dell'admin, chiave dell'app, backup e manutenzione.
 
 if (\PHP_SAPI !== 'cli') {
     exit(1);
 }
 
-require __DIR__ . '/../vendor/autoload.php';
+$appRoot = \dirname(__DIR__);
+require $appRoot . '/vendor/autoload.php';
 
-$commands = [
-    'help' => 'Mostra questo elenco',
-];
+$config = MyCms\Config::load($appRoot);
+$container = MyCms\ContainerFactory::create($config);
 
-$name = $argv[1] ?? 'help';
-
-if ($name === 'help' || !isset($commands[$name])) {
-    if ($name !== 'help') {
-        fwrite(STDERR, "Comando sconosciuto: {$name}\n\n");
+$application = new Symfony\Component\Console\Application('MyCms');
+foreach (MyCms\Cli\Commands::ALL as $command) {
+    $instance = $container->get($command);
+    if ($instance instanceof Symfony\Component\Console\Command\Command) {
+        $application->addCommand($instance);
     }
-    echo "Uso: bin/mycms <comando>\n\nComandi disponibili:\n";
-    foreach ($commands as $command => $description) {
-        echo \sprintf("  %-16s %s\n", $command, $description);
-    }
-    exit($name === 'help' ? 0 : 1);
 }
+
+exit($application->run());

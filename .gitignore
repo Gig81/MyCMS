@@ -31,9 +31,9 @@ e2e/.cache/
 e2e/.auth/
 
 # --- Runtime: storage, media caricati, log, sessioni ---
-api/storage/*
-!api/storage/.gitkeep
-!api/storage/.htaccess
+/storage/*
+!/storage/.gitkeep
+!/storage/.htaccess
 api/public/media/
 *.log
 logs/

@@ -1,0 +1,562 @@
+openapi: 3.1.0
+info:
+  title: MyCms API
+  version: 0.1.0
+  description: |
+    API JSON di MyCms (§7 del piano). I path sono relativi alla cartella di installazione
+    (es. `/Pubblica/CMS/api/...` se MyCms è in una sottocartella).
+
+    - Errori: `application/problem+json` (RFC 9457). `type` è `urn:mycms:problem:<codice>`
+      per gli errori previsti, `about:blank` per quelli HTTP generici.
+    - Ogni metodo diverso da GET/HEAD/OPTIONS richiede l'header `X-CSRF-Token` con il token
+      della sessione (da `GET /api/auth/csrf`), tranne `POST /api/setup`.
+    - Date in ISO 8601 UTC (`2026-11-12T19:03:30Z`).
+  license:
+    name: MIT
+    identifier: MIT
+
+servers:
+  - url: /
+
+# Sessione via cookie (HttpOnly, SameSite=Lax). Facoltativa sulle API pubbliche.
+security:
+  - {}
+  - sessionCookie: []
+
+tags:
+  - name: Sistema
+    description: Stato del servizio
+  - name: Autenticazione
+    description: Sessione, login e password (P11, A1, §9.1)
+  - name: Setup
+    description: Creazione del primo admin (S2)
+  - name: Admin utenti
+    description: Gestione degli utenti (A12), solo ruolo admin
+  - name: Admin sistema
+    description: Migrazioni (S3), solo ruolo admin
+
+paths:
+  /api/health:
+    get:
+      tags: [Sistema]
+      summary: Stato dell'applicazione e del database
+      operationId: getHealth
+      responses:
+        '200':
+          description: Applicazione e database raggiungibili
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '503':
+          description: Database non raggiungibile
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+
+  /api/auth/csrf:
+    get:
+      tags: [Autenticazione]
+      summary: Token CSRF della sessione (creata se non esiste)
+      operationId: getCsrfToken
+      responses:
+        '200':
+          description: Token da inviare nell'header X-CSRF-Token
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CsrfToken' }
+
+  /api/auth/login:
+    post:
+      tags: [Autenticazione]
+      summary: Login con username o email
+      description: |
+        Rate limit: 5 tentativi falliti ogni 15 minuti per IP+username, 20 per IP (§9.1).
+        Il login rigenera l'id di sessione e ruota il token CSRF.
+      operationId: login
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LoginRequest' }
+      responses:
+        '200':
+          description: Accesso riuscito
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LoginResponse' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/auth/logout:
+    post:
+      tags: [Autenticazione]
+      summary: Chiude la sessione
+      operationId: logout
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Sessione chiusa }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/auth/me:
+    get:
+      tags: [Autenticazione]
+      summary: Utente corrente
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: Utente autenticato
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: '#/components/schemas/CurrentUser' }
+        '401': { $ref: '#/components/responses/Problem' }
+
+  /api/auth/password:
+    put:
+      tags: [Autenticazione]
+      summary: Cambio della propria password
+      description: Chiude le altre sessioni dell'utente, rigenera quella corrente e azzera `must_change_password`.
+      operationId: changePassword
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [current_password, new_password]
+              properties:
+                current_password: { type: string }
+                new_password: { type: string, minLength: 12, maxLength: 256 }
+      responses:
+        '200':
+          description: Password cambiata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CsrfToken' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/auth/password/forgot:
+    post:
+      tags: [Autenticazione]
+      summary: Richiesta del link di reset
+      description: Risponde sempre 202, che l'email sia registrata o no.
+      operationId: forgotPassword
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, format: email }
+      responses:
+        '202':
+          description: Richiesta presa in carico
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/auth/password/reset:
+    post:
+      tags: [Autenticazione]
+      summary: Nuova password con il token ricevuto via email
+      description: Token valido 1 ora e monouso. Chiude tutte le sessioni dell'utente.
+      operationId: resetPassword
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token: { type: string, pattern: '^[a-f0-9]{64}$' }
+                password: { type: string, minLength: 12, maxLength: 256 }
+      responses:
+        '204': { description: Password reimpostata }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/setup:
+    get:
+      tags: [Setup]
+      summary: Disponibilità del setup del primo admin (S2)
+      operationId: getSetupStatus
+      responses:
+        '200':
+          description: Setup disponibile
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available]
+                properties:
+                  available: { type: boolean, const: true }
+        '404': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Setup]
+      summary: Crea il primo admin
+      description: |
+        Disponibile solo con SETUP_TOKEN definito (almeno 16 caratteri) e nessun admin esistente;
+        dopo la creazione risponde 404 per sempre. Su un DB vuoto applica prima le migrazioni.
+        Non richiede X-CSRF-Token: è autenticato dal token di setup.
+      operationId: createFirstAdmin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [setup_token, username, email, password]
+              properties:
+                setup_token: { type: string }
+                username: { $ref: '#/components/schemas/Username' }
+                email: { type: string, format: email, maxLength: 190 }
+                display_name: { type: string, maxLength: 100 }
+                password: { type: string, minLength: 12, maxLength: 256 }
+      responses:
+        '201':
+          description: Admin creato
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [user]
+                properties:
+                  user: { $ref: '#/components/schemas/User' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /api/admin/users:
+    get:
+      tags: [Admin utenti]
+      summary: Elenco degli utenti
+      operationId: listUsers
+      parameters:
+        - { name: q, in: query, schema: { type: string }, description: 'Testo cercato in username, email o nome' }
+        - { name: role, in: query, schema: { $ref: '#/components/schemas/Role' } }
+        - name: sort
+          in: query
+          description: Campo di ordinamento, con "-" davanti per l'ordine decrescente
+          schema:
+            type: string
+            enum: [username, -username, email, -email, created_at, -created_at, last_login_at, -last_login_at]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina di utenti
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/User' }
+                  meta: { $ref: '#/components/schemas/PageMeta' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+    post:
+      tags: [Admin utenti]
+      summary: Crea un utente
+      description: Salvo diversa indicazione, l'utente dovrà cambiare la password al primo accesso.
+      operationId: createUser
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/UserInput'
+                - required: [password]
+      responses:
+        '201':
+          description: Utente creato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/users/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [Admin utenti]
+      summary: Dettaglio di un utente
+      operationId: getUser
+      responses:
+        '200':
+          description: Utente
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin utenti]
+      summary: Modifica un utente
+      description: |
+        Sostituisce tutti i campi; `password` è facoltativa (assente = invariata).
+        Un admin non può declassare, bloccare o eliminare se stesso; deve restare almeno un admin attivo (409).
+        Bloccare l'utente o cambiargli la password chiude le sue sessioni.
+      operationId: updateUser
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UserInput' }
+      responses:
+        '200':
+          description: Utente aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin utenti]
+      summary: Elimina un utente
+      operationId: deleteUser
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Utente eliminato }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/system/migrations:
+    get:
+      tags: [Admin sistema]
+      summary: Stato delle migrazioni
+      operationId: getMigrations
+      responses:
+        '200':
+          description: Migrazioni disponibili e applicate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [migrations]
+                properties:
+                  migrations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Migration' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/system/migrate:
+    post:
+      tags: [Admin sistema]
+      summary: Applica le migrazioni mancanti (S3)
+      operationId: migrate
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Migrazioni applicate
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applied, migrations]
+                properties:
+                  applied:
+                    type: array
+                    items: { type: string }
+                  migrations:
+                    type: array
+                    items: { $ref: '#/components/schemas/Migration' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: mycms_sid
+      description: Nome configurabile con SESSION_NAME
+
+  parameters:
+    CsrfHeader:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      schema: { type: string, pattern: '^[a-f0-9]{64}$' }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    PerPage:
+      name: per_page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+
+  responses:
+    Problem:
+      description: Errore
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    ValidationProblem:
+      description: Dati non validi
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ValidationProblem' }
+    TooManyRequests:
+      description: Troppi tentativi
+      headers:
+        Retry-After:
+          schema: { type: integer }
+          description: Secondi da attendere
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Health:
+      type: object
+      required: [status, checks]
+      properties:
+        status: { type: string, enum: [ok, error] }
+        checks:
+          type: object
+          required: [database]
+          properties:
+            database: { type: string, enum: [ok, error, skipped] }
+
+    CsrfToken:
+      type: object
+      required: [csrf_token]
+      properties:
+        csrf_token: { type: string, pattern: '^[a-f0-9]{64}$' }
+
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, description: Username o email, maxLength: 190 }
+        password: { type: string }
+
+    LoginResponse:
+      type: object
+      required: [user, csrf_token]
+      properties:
+        user: { $ref: '#/components/schemas/CurrentUser' }
+        csrf_token: { type: string, pattern: '^[a-f0-9]{64}$' }
+
+    Role:
+      type: string
+      enum: [admin, registered]
+
+    Username:
+      type: string
+      minLength: 3
+      maxLength: 50
+      pattern: '^[a-z0-9][a-z0-9._-]*$'
+
+    CurrentUser:
+      type: object
+      required: [id, username, email, display_name, role, must_change_password]
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        must_change_password: { type: boolean }
+
+    User:
+      type: object
+      required: [id, username, email, display_name, role, is_blocked, must_change_password, last_login_at, created_at, updated_at]
+      properties:
+        id: { type: integer }
+        username: { type: string }
+        email: { type: string, format: email }
+        display_name: { type: string }
+        role: { $ref: '#/components/schemas/Role' }
+        is_blocked: { type: boolean }
+        must_change_password: { type: boolean }
+        last_login_at: { type: [string, 'null'], format: date-time }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+
+    UserInput:
+      type: object
+      required: [username, email]
+      properties:
+        username: { $ref: '#/components/schemas/Username' }
+        email: { type: string, format: email, maxLength: 190 }
+        display_name: { type: string, maxLength: 100, description: Default = username }
+        role: { $ref: '#/components/schemas/Role' }
+        is_blocked: { type: boolean, default: false }
+        must_change_password: { type: boolean }
+        password: { type: string, minLength: 12, maxLength: 256 }
+
+    Migration:
+      type: object
+      required: [version, name, applied]
+      properties:
+        version: { type: string, pattern: '^\d{14}$' }
+        name: { type: string }
+        applied: { type: boolean }
+
+    PageMeta:
+      type: object
+      required: [page, per_page, total]
+      properties:
+        page: { type: integer }
+        per_page: { type: integer }
+        total: { type: integer }
+
+    Problem:
+      type: object
+      required: [type, title, status]
+      properties:
+        type: { type: string, examples: ['urn:mycms:problem:csrf', 'about:blank'] }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        trace_id: { type: string, description: Solo per gli errori 5xx; si ritrova nel log }
+        retry_after: { type: integer, description: Solo per 429 }
+
+    ValidationProblem:
+      allOf:
+        - $ref: '#/components/schemas/Problem'
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: object
+              description: Campo → primo messaggio di errore
+              additionalProperties: { type: string }

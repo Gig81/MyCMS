@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-**F0 (fondamenta) completata**: ambiente Docker, CI, linter, `GET /api/health` e una pagina React provvisoria. La prossima fase è F1. La fonte di verità è [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md) (modello dati §5, requisiti P*/A*/M*/S* §6, API §7, URL §8, requisiti non funzionali §9). Le fasi vanno eseguite in ordine F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6 (§13). Se un'implementazione cambia il comportamento specificato, va aggiornato anche il documento.
+**F0 e F1 completate**: ambiente Docker, CI, linter, pagina React provvisoria; nucleo backend (schema v1, sessioni su DB, CSRF, login con rate limit, reset password, setup del primo admin, gestione utenti, migrazioni via CLI e API). La prossima fase è F2 (contenuti). La fonte di verità è [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md) (modello dati §5, requisiti P*/A*/M*/S* §6, API §7, URL §8, requisiti non funzionali §9). Le fasi vanno eseguite in ordine F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6 (§13). Se un'implementazione cambia il comportamento specificato, va aggiornato anche il documento.
 
 ## Comandi
 
@@ -19,7 +19,8 @@ PHP e Composer **non** sono installati sulla macchina di sviluppo: si eseguono n
 cp .env.example .env && docker compose up          # php:8.4-apache :8080, mysql:8.0 :3306, Vite :5173, mailpit :8025
 docker compose run --rm --no-deps -w /var/www/html/api php composer install
 docker compose exec php api/bin/mycms seed:demo     # dati di esempio (da F2)
-api/bin/mycms migrate | admin:create | backup:db    # CLI backend (da F1)
+# CLI backend (prefisso: docker compose exec -w /var/www/html/api php ...)
+php bin/mycms migrate [--status] | admin:create | key:generate | backup:db | maintenance:run
 
 # api/  (prefisso: docker compose exec -w /var/www/html/api php ...)
 composer lint | composer analyse | composer test    # PHP-CS-Fixer (PER-CS), PHPStan liv. 8, PHPUnit
@@ -36,7 +37,7 @@ npm run build                                        # scrive index.html + asset
 - Gli E2E girano sulla build servita da Apache (`:8080`) con l'immagine `mcr.microsoft.com/playwright` (vedi README).
 - Fino a F4 il path non-API viene servito da `SpaFallbackAction` (`index.html` così com'è); in F4 lo sostituisce lo ShellRenderer.
 
-I test di integrazione PHP girano su un MySQL reale ricreato dalle migrazioni, non su SQLite né su mock del DB.
+I test di integrazione PHP girano su un MySQL reale ricreato dalle migrazioni (`<DB_NAME>_test`, creato dal container MySQL), non su SQLite né su mock del DB. Base: `tests/Support/IntegrationTestCase.php`, che passa ogni richiesta dall'intera app Slim con cookie jar, token CSRF automatico, `FrozenClock` (`$this->clock->advance()`) e `InMemoryMailer`. Rotte aggiunte in un test vanno registrate prima della prima richiesta (Slim mette in cache il dispatcher); le closure delle rotte non possono essere `static`.
 
 ## Architettura
 
@@ -45,7 +46,10 @@ I test di integrazione PHP girano su un MySQL reale ricreato dalle migrazioni, n
 - **Backend a livelli:** `Domain/` → `Application/` (casi d'uso) → `Http/` (controller, middleware) e `Infrastructure/` (repository PDO, storage media, sanitizer, mailer, session handler).
 - **Risoluzione degli URL:** `GET /api/resolve?path=` restituisce `{ type, data }` o `{ redirect }`. Categorie e voci di menu memorizzano un `path` materializzato (va ricalcolato sui discendenti quando si sposta un nodo). Ogni contenuto ha un solo URL canonico, quello della voce di menu più specifica; le altre forme fanno 301 (§8). Massimo 4 query per risolvere un path.
 - **Contratto API:** `api/openapi.yaml` (OpenAPI 3.1) è la fonte dei tipi TypeScript generati in `web/src/shared/`. I test di integrazione verificano che le risposte rispettino lo schema. Errori in `application/problem+json`, paginazione `{ data, meta: { page, per_page, total } }`.
-- **Admin:** stessa API sotto `/api/admin/*`, header `X-CSRF-Token` su ogni metodo non-GET. La SPA admin è un chunk lazy sotto `/admin`.
+- **Admin:** stessa API sotto `/api/admin/*` (`RequireAdminMiddleware`: 401/403, 403 `password-change-required` se l'admin deve cambiare password), header `X-CSRF-Token` su ogni metodo non-GET. La SPA admin è un chunk lazy sotto `/admin`.
+- **Catena dei middleware** (vedi `api/src/Kernel.php`): errori → Trusted Proxy → header di sicurezza → manutenzione → sessione → errori problem+json → autenticazione → routing → CSRF → body. Gli errori previsti si lanciano come `Application\Exception\ApiException` (o `ValidationException` con `errors` per campo) e diventano problem+json con `type` `urn:mycms:problem:<codice>`.
+- **Sessioni:** gestite dall'app (`Http/Session/SessionMiddleware` + `Application/Auth/Session`), non da `ext/session`. Il tempo viene sempre da `Domain\Clock`, mai da `time()`/`new DateTime()`, così i test possono spostarlo.
+- **Input:** `Http\Input` legge e valida il corpo JSON (rifiuta i caratteri di controllo, CR/LF compresi, salvo `multiline`); i servizi applicativi verificano unicità e regole di dominio.
 
 ## Vincoli dell'hosting di produzione (§3), che condizionano il codice
 
@@ -56,12 +60,14 @@ I test di integrazione PHP girano su un MySQL reale ricreato dalle migrazioni, n
 - HTTPS terminato da un reverse proxy: PHP vede `REMOTE_ADDR=127.0.0.x`. IP reale e schema vanno ricavati da `X-Forwarded-*` **solo** tramite il middleware Trusted Proxy (`TRUSTED_PROXIES`). Servono per rate limit, log, URL assoluti e cookie `Secure`.
 - Limiti di 256M di memoria e 120 s, e limiti di CPU: niente lavori lunghi in una richiesta. Le immagini arrivano già ridimensionate dal client (≤ 2560 px), una per richiesta; le varianti sono generate con GD una alla volta.
 - Niente cron: la manutenzione (pulizia di sessioni, token, cache, messaggi scaduti) gira al massimo una volta l'ora in coda a una richiesta. Le migrazioni si applicano anche via `POST /api/admin/system/migrate`.
-- Sessioni su DB (tabella `sessions`), non su file. Cache applicativa su file in `storage/cache`.
+- Sessioni su DB (tabella `sessions`), non su file. Cache applicativa su file in `storage/cache`. `storage/` (log, cache, backup) sta accanto ad `app/` e a `.env`.
+- Primo deploy senza SSH: `POST /api/setup` (con `SETUP_TOKEN`) applica le migrazioni su DB vuoto e crea il primo admin; poi le migrazioni passano da `POST /api/admin/system/migrate`.
+- Nel `.env` i commenti vanno su righe proprie: Docker Compose prende `CHIAVE=   # commento` come valore.
 - DB in UTC, visualizzazione in `Europe/Rome`.
 - Le migrazioni devono essere **solo additive** all'interno della stessa major: il rollback consiste nel ricaricare lo zip precedente.
 
 ## Sicurezza (vincoli trasversali, §9.1)
 
 - Ogni campo `*_html` passa da HTMLPurifier al salvataggio. Gli iframe sono ammessi solo da `content.iframe_hosts`, le immagini esterne solo da `content.image_hosts`, e la CSP usa le stesse allowlist.
-- PDO con `ATTR_EMULATE_PREPARES=false` e solo query parametrizzate.
+- PDO con `ATTR_EMULATE_PREPARES=false` e solo query parametrizzate (`Infrastructure\Database\Database`). Con i prepared statement nativi un segnaposto con nome non si può ripetere nella stessa query: usare nomi distinti (`:q1`, `:q2`).
 - Il repository è pubblico: niente dati reali, i dati di sviluppo vengono solo dal seed.

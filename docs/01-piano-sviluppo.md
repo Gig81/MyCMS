@@ -1,6 +1,6 @@
 # MyCms: specifiche e piano di sviluppo dell'MVP
 
-> Versione 0.3 · 2026-11-12 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella
+> Versione 0.4 · 2026-11-12 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione)
 
 ## 1. Scopo e perimetro
 
@@ -29,7 +29,7 @@ Fuori perimetro: vedi §14.
 | Livello | Tecnologia |
 |---|---|
 | Frontend | React 19, TypeScript (`strict`), Vite, React Router, TanStack Query, TipTap (editor), CSS Modules |
-| Backend | PHP 8.4, Slim 4, PHP-DI, PDO (senza ORM), Phinx (migrazioni), HTMLPurifier, Monolog |
+| Backend | PHP 8.4, Slim 4, PHP-DI, PDO (senza ORM), Phinx (migrazioni), HTMLPurifier, Monolog, PHPMailer (`mail()`/SMTP), symfony/console (CLI), phpdotenv |
 | Database | MySQL 8.0, InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, `sql_mode` strict |
 | Immagini | Estensione GD (JPEG, PNG, GIF, WebP, AVIF) |
 | Test | PHPUnit, Vitest + Testing Library, Playwright |
@@ -215,7 +215,7 @@ Convenzioni:
 | ID | Requisito |
 |---|---|
 | S1 | Comando CLI `bin/mycms admin:create` (uso locale e in CI) |
-| S2 | **Setup web** `/setup`, attivo solo se non esiste alcun utente `admin` **e** se è definita la variabile `SETUP_TOKEN` in `.env`. Chiede token, username, email e password. Dopo la creazione `/setup` risponde 404 per sempre, anche se il token resta nel file |
+| S2 | **Setup web** `/setup`, attivo solo se non esiste alcun utente `admin` **e** se è definita la variabile `SETUP_TOKEN` in `.env` (almeno 16 caratteri). Chiede token, username, email e password. Dopo la creazione `/setup` risponde 404 per sempre, anche se il token resta nel file. Al primo deploy il DB è vuoto: verificato il token, il setup applica le migrazioni prima di creare l'admin. I tentativi con token errato hanno lo stesso rate limit del login |
 | S3 | `bin/mycms migrate` e un endpoint protetto equivalente (`POST /api/admin/system/migrate`, solo admin) per applicare le migrazioni senza SSH |
 
 ## 7. API
@@ -238,11 +238,14 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | GET | `/api/search?q=` | — |
 | GET | `/api/contact/form-token` | Timestamp firmato per l'anti-spam |
 | POST | `/api/contact` | Invio del form di contatto (CSRF + P16) |
-| POST | `/api/auth/login` | — |
+| GET | `/api/auth/csrf` | Token CSRF della sessione (necessario anche per il login) |
+| POST | `/api/auth/login` | Username o email + password |
 | POST | `/api/auth/logout` | — |
-| GET | `/api/auth/me` | — |
+| GET | `/api/auth/me` | 401 se non autenticato |
+| PUT | `/api/auth/password` | Cambio della propria password (A1, `must_change_password`) |
 | POST | `/api/auth/password/forgot` | — |
 | POST | `/api/auth/password/reset` | — |
+| GET, POST | `/api/setup` | Setup del primo admin (S2); 404 quando non disponibile. Unico endpoint non-GET senza CSRF: è autenticato da `SETUP_TOKEN` e deve funzionare su DB vuoto |
 | GET | `/sitemap.xml`, `/robots.txt` | Generati dal backend |
 
 **Admin** (ruolo `admin`, header `X-CSRF-Token`):
@@ -266,6 +269,7 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | GET | `/api/admin/contact-messages` |
 | GET, PUT, DELETE | `/api/admin/contact-messages/{id}` |
 | POST | `/api/admin/contact-messages/{id}/resend` |
+| GET | `/api/admin/system/migrations` |
 | POST | `/api/admin/system/migrate` |
 
 I tipi TypeScript del client vengono generati da uno schema **OpenAPI 3.1** mantenuto nel backend (`api/openapi.yaml`). La CI verifica che lo schema e le risposte reali coincidano nei test di integrazione.
@@ -282,6 +286,7 @@ I tipi TypeScript del client vengono generati da uno schema **OpenAPI 3.1** mant
 | Album senza voce di menu | `/album/<slug>` |
 | Ricerca | `/cerca?q=` |
 | Login | `/accedi` |
+| Reimpostazione password (link dell'email) | `/accedi/reimposta?token=` |
 | Contatti senza voce di menu | `/contatti` |
 
 Regole:
@@ -304,12 +309,14 @@ Regole:
 ### 9.1 Sicurezza
 
 - **Sessione:**
-  - handler su DB;
+  - gestita dall'applicazione (middleware PSR-15, non `ext/session`) e salvata su DB: nel DB c'è solo l'hash SHA-256 del valore del cookie;
+  - id sconosciuti o scaduti non vengono mai adottati (equivalente di `use_strict_mode=1`); i visitatori anonimi senza dati in sessione non creano righe né cookie;
   - cookie `HttpOnly`, `Secure` (secondo lo schema rilevato dal proxy), `SameSite=Lax`, nome personalizzato;
   - `use_strict_mode=1`;
-  - `session_regenerate_id()` al login;
+  - nuovo id di sessione e nuovo token CSRF al login e al cambio password;
+  - cookie con `Path` uguale alla cartella di installazione;
   - scadenza per inattività di 2 h e assoluta di 7 giorni.
-- **CSRF:** token per sessione, richiesto su ogni metodo non-GET. Il login richiede un token ottenuto da `GET /api/auth/csrf`.
+- **CSRF:** token per sessione, richiesto su ogni metodo non-GET delle API (header `X-CSRF-Token`). Il login richiede un token ottenuto da `GET /api/auth/csrf`. Unica eccezione `POST /api/setup` (§7).
 - **Password:**
   - `password_hash()` con `PASSWORD_ARGON2ID` se disponibile, altrimenti `PASSWORD_BCRYPT`;
   - lunghezza minima 12;
@@ -318,7 +325,7 @@ Regole:
   - massimo 5 tentativi ogni 15 minuti per IP+username e 20 per IP;
   - basato su `login_attempts`;
   - l'IP reale si ricava dal Trusted Proxy.
-- **Token di reset:** 32 byte casuali, salvati solo come hash, validi 1 h, monouso.
+- **Token di reset:** 32 byte casuali, salvati solo come hash, validi 1 h, monouso; un nuovo reset invalida gli altri token e chiude le sessioni dell'utente. Con 3 token ancora validi non si inviano altre email. La risposta non rivela se l'email è registrata.
 - **HTML:**
   - HTMLPurifier su ogni campo `*_html` al salvataggio;
   - consentiti `<iframe>` solo con `src` https verso host in `content.iframe_hosts`;
@@ -388,6 +395,8 @@ Regole:
 
 ## 10. Configurazione (`.env`)
 
+I commenti vanno su righe proprie: Docker Compose interpreta `CHIAVE=   # commento` come valore.
+
 ```
 APP_ENV=production|development|test
 APP_URL=https://www.example.com        # con l'eventuale sottocartella, senza slash finale
@@ -401,10 +410,12 @@ DB_PASSWORD=
 TRUSTED_PROXIES=127.0.0.0/8
 SESSION_NAME=mycms_sid
 MAIL_FROM=
+MAIL_FROM_NAME=MyCms
 MAIL_TRANSPORT=mail|smtp
 SMTP_HOST= SMTP_PORT= SMTP_USER= SMTP_PASSWORD=
 SETUP_TOKEN=
-STORAGE_PATH=        # assoluto; default ../storage rispetto a public
+DB_TEST_NAME=        # solo sviluppo/CI; default <DB_NAME>_test, deve terminare con _test
+STORAGE_PATH=        # assoluto; default storage/ accanto ad app/ e a .env (un valore relativo viene ignorato)
 MEDIA_PATH=          # default <public>/media
 ```
 

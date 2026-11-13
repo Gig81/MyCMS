@@ -1,0 +1,139 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MyCms\Infrastructure\Database;
+
+use PDO;
+use PDOStatement;
+use Throwable;
+
+/**
+ * Accesso al DB con query parametrizzate. La connessione si apre alla prima query:
+ * le richieste che non toccano il DB (asset, health senza DB) non la aprono.
+ *
+ * @phpstan-type Row array<string, mixed>
+ */
+final class Database
+{
+    private ?PDO $pdo = null;
+
+    public function __construct(private readonly ConnectionFactory $connections) {}
+
+    public function pdo(): PDO
+    {
+        return $this->pdo ??= $this->connections->create();
+    }
+
+    /**
+     * @param array<string|int, mixed> $params
+     * @return Row|null
+     */
+    public function fetch(string $sql, array $params = []): ?array
+    {
+        $row = $this->run($sql, $params)->fetch();
+
+        return \is_array($row) ? $row : null;
+    }
+
+    /**
+     * @param array<string|int, mixed> $params
+     * @return list<Row>
+     */
+    public function fetchAll(string $sql, array $params = []): array
+    {
+        /** @var list<Row> */
+        return $this->run($sql, $params)->fetchAll();
+    }
+
+    /**
+     * @param array<string|int, mixed> $params
+     */
+    public function fetchValue(string $sql, array $params = []): mixed
+    {
+        $value = $this->run($sql, $params)->fetchColumn();
+
+        return $value === false ? null : $value;
+    }
+
+    /**
+     * @param array<string|int, mixed> $params
+     */
+    public function execute(string $sql, array $params = []): int
+    {
+        return $this->run($sql, $params)->rowCount();
+    }
+
+    /**
+     * @param array<string, mixed> $values colonna => valore
+     */
+    public function insert(string $table, array $values): int
+    {
+        $columns = array_keys($values);
+        $sql = \sprintf(
+            'INSERT INTO `%s` (%s) VALUES (%s)',
+            $table,
+            implode(', ', array_map(static fn(string $c): string => "`{$c}`", $columns)),
+            implode(', ', array_map(static fn(string $c): string => ':' . $c, $columns)),
+        );
+        $this->run($sql, $values);
+
+        return (int) $this->pdo()->lastInsertId();
+    }
+
+    /**
+     * @param array<string, mixed> $values colonna => valore
+     */
+    public function update(string $table, int $id, array $values): int
+    {
+        if ($values === []) {
+            return 0;
+        }
+        $set = implode(', ', array_map(static fn(string $c): string => "`{$c}` = :{$c}", array_keys($values)));
+
+        return $this->execute("UPDATE `{$table}` SET {$set} WHERE id = :__id", $values + ['__id' => $id]);
+    }
+
+    /**
+     * @template T
+     * @param callable(): T $callback
+     * @return T
+     */
+    public function transaction(callable $callback): mixed
+    {
+        $pdo = $this->pdo();
+        if ($pdo->inTransaction()) {
+            return $callback();
+        }
+        $pdo->beginTransaction();
+        try {
+            $result = $callback();
+            $pdo->commit();
+
+            return $result;
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * @param array<string|int, mixed> $params
+     */
+    private function run(string $sql, array $params): PDOStatement
+    {
+        $statement = $this->pdo()->prepare($sql);
+        foreach ($params as $key => $value) {
+            [$value, $type] = match (true) {
+                \is_bool($value) => [(int) $value, PDO::PARAM_INT],
+                \is_int($value) => [$value, PDO::PARAM_INT],
+                $value === null => [null, PDO::PARAM_NULL],
+                default => [$value, PDO::PARAM_STR],
+            };
+            $statement->bindValue(\is_int($key) ? $key + 1 : ':' . $key, $value, $type);
+        }
+        $statement->execute();
+
+        return $statement;
+    }
+}

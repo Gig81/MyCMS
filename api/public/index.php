@@ -28,7 +28,15 @@ if (!\is_string($appRoot)) {
 
 require $appRoot . '/vendor/autoload.php';
 
+$config = MyCms\Config::load($appRoot);
+
+// Errori di PHP su file in storage (§9.1), mai a video.
+$logDir = $config->storagePath() . '/logs';
+if (is_dir($logDir) || @mkdir($logDir, 0o750, true)) {
+    ini_set('error_log', $logDir . '/php-error.log');
+}
+
 // L'app può stare in una sottocartella del dominio (§8): il prefisso è la cartella di index.php.
 $basePath = MyCms\Http\BasePath::fromScriptName(\is_string($_SERVER['SCRIPT_NAME'] ?? null) ? $_SERVER['SCRIPT_NAME'] : '/index.php');
 
-MyCms\Kernel::create(MyCms\Config::load($appRoot), __DIR__, $basePath)->run();
+MyCms\Kernel::create($config, __DIR__, $basePath)->run();

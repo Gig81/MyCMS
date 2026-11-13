@@ -19,6 +19,26 @@ jobs:
     defaults:
       run:
         working-directory: api
+    # I test di integrazione girano su un MySQL reale (DB <DB_NAME>_test ricreato dalle migrazioni).
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: mycms_test
+          MYSQL_USER: mycms
+          MYSQL_PASSWORD: mycms
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: '3306'
+      DB_NAME: mycms
+      DB_USER: mycms
+      DB_PASSWORD: mycms
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -71,6 +91,8 @@ jobs:
       - name: Avvio di PHP + MySQL
         run: |
           cp .env.example .env
+          # storage/ deve essere scrivibile da www-data nel container (log, cache)
+          chmod -R a+rwX storage
           docker compose build php
           docker compose run --rm --no-deps -w /var/www/html/api php composer install --no-interaction --no-progress
           docker compose up -d --wait php mysql

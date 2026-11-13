@@ -2,7 +2,7 @@
 
 CMS per un sito personale di contenuti: applicazione React (sito pubblico + pannello di amministrazione), backend PHP solo API e database MySQL.
 
-> **Stato:** fase F0 (fondamenta) completata. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
+> **Stato:** fasi F0 (fondamenta) e F1 (nucleo backend) completate. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
 
 ## Funzionalità dell'MVP
 
@@ -70,8 +70,20 @@ docker compose exec node npm test            # Vitest
 docker compose exec node npm run build       # build in api/public/ (index.html + assets/)
 
 # E2E sulla build servita da Apache (dopo npm run build)
-docker run --rm --network mycms_default -e E2E_BASE_URL=http://php -v "$PWD/e2e:/src:ro"   mcr.microsoft.com/playwright:v1.65.0-noble sh -c "cp -r /src /e2e && cd /e2e && npm ci && npx playwright test"
+docker run --rm --network mycms_default \
+  -e E2E_BASE_URL=http://php -e E2E_SUBDIR_URL=http://php:8081/sottocartella/cms \
+  -v "$PWD/e2e:/src:ro" mcr.microsoft.com/playwright:v1.65.0-noble \
+  sh -c "cp -r /src /e2e && cd /e2e && npm ci && npx playwright test"
 ```
+
+Il primo amministratore in locale:
+
+```bash
+docker compose exec -w /var/www/html/api php php bin/mycms migrate
+docker compose exec -w /var/www/html/api php php bin/mycms admin:create
+```
+
+In produzione, senza SSH, si usa il setup web: si imposta `SETUP_TOKEN` nel `.env` e si chiama `POST /api/setup`, che applica le migrazioni su un DB vuoto e crea il primo admin (la pagina `/setup` arriva con il pannello di amministrazione).
 
 I dati di esempio si generano con `docker compose exec php api/bin/mycms seed:demo` (disponibile dalla fase F2).
 

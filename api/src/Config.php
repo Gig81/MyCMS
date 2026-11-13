@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace MyCms;
 
 use Dotenv\Dotenv;
+use RuntimeException;
 
 /**
  * Configurazione dell'applicazione (§10).
  *
  * I valori arrivano dal file .env, che sta nella cartella superiore alla root dell'app
- * (in sviluppo la radice del repository, in produzione la cartella mycms/), e dalle
+ * (in sviluppo la radice del repository, in produzione la cartella che contiene app/), e dalle
  * variabili d'ambiente del processo, che hanno la precedenza.
  */
 final readonly class Config
@@ -45,6 +46,14 @@ final readonly class Config
         return new self($values, $appRoot);
     }
 
+    /**
+     * @param array<string, string> $values
+     */
+    public function with(array $values): self
+    {
+        return new self(array_merge($this->values, $values), $this->appRoot);
+    }
+
     public function get(string $key, string $default = ''): string
     {
         $value = $this->values[$key] ?? '';
@@ -60,5 +69,43 @@ final readonly class Config
     public function isProduction(): bool
     {
         return $this->env() === 'production';
+    }
+
+    public function isTest(): bool
+    {
+        return $this->env() === 'test';
+    }
+
+    /**
+     * Cartella di log, cache e backup: STORAGE_PATH, oppure storage/ accanto ad app/ e a .env.
+     * Un STORAGE_PATH non assoluto viene ignorato: risolto rispetto alla cartella corrente potrebbe
+     * finire dentro la docroot pubblica.
+     */
+    public function storagePath(): string
+    {
+        $path = $this->get('STORAGE_PATH');
+        if (!str_starts_with($path, '/') && preg_match('/^[A-Za-z]:[\\\\\/]/', $path) !== 1) {
+            $path = \dirname($this->appRoot) . '/storage';
+        }
+
+        return rtrim($path, '/');
+    }
+
+    /** URL pubblico dell'installazione, sottocartella compresa e senza slash finale. */
+    public function appUrl(): string
+    {
+        return rtrim($this->get('APP_URL', 'http://localhost'), '/');
+    }
+
+    /** Chiave per le firme (32 byte, in .env codificata base64, con o senza prefisso "base64:"). */
+    public function appKey(): string
+    {
+        $raw = $this->get('APP_KEY');
+        $key = base64_decode(str_starts_with($raw, 'base64:') ? substr($raw, 7) : $raw, true);
+        if ($key === false || \strlen($key) !== 32) {
+            throw new RuntimeException('APP_KEY mancante o non valida: generala con "bin/mycms key:generate".');
+        }
+
+        return $key;
     }
 }

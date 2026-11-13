@@ -1,0 +1,111 @@
+<?php
+
+declare(strict_types=1);
+
+namespace MyCms\Infrastructure;
+
+use MyCms\Config;
+use MyCms\Domain\Clock;
+use MyCms\Http\Session\SessionMiddleware;
+use MyCms\Infrastructure\Database\Database;
+use MyCms\Infrastructure\Persistence\Dates;
+use MyCms\Infrastructure\Persistence\LoginAttemptRepository;
+use MyCms\Infrastructure\Persistence\PasswordResetRepository;
+use MyCms\Infrastructure\Persistence\SessionRepository;
+use Psr\Log\LoggerInterface;
+use Throwable;
+
+/**
+ * Manutenzione senza cron (§3, §9.5): pulizia di sessioni, tentativi di login, token scaduti,
+ * messaggi di contatto oltre la conservazione e cache. Eseguita al più una volta l'ora in coda
+ * a una richiesta, oppure con "bin/mycms maintenance:run".
+ */
+final readonly class Maintenance
+{
+    public const INTERVAL = 3600;
+    private const DEFAULT_RETENTION_MONTHS = 12;
+
+    public function __construct(
+        private Config $config,
+        private Clock $clock,
+        private Database $db,
+        private SessionRepository $sessions,
+        private LoginAttemptRepository $loginAttempts,
+        private PasswordResetRepository $passwordResets,
+        private LoggerInterface $logger,
+    ) {}
+
+    /** Esegue la manutenzione se è passata almeno un'ora dall'ultima volta. Non lancia mai eccezioni. */
+    public function runIfDue(): void
+    {
+        $dir = $this->config->storagePath() . '/cache';
+        if (!is_dir($dir) && !@mkdir($dir, 0o750, true)) {
+            return;
+        }
+        $marker = $dir . '/maintenance.lock';
+        $last = @filemtime($marker);
+        if ($last !== false && $this->clock->now()->getTimestamp() - $last < self::INTERVAL) {
+            return;
+        }
+
+        $handle = @fopen($marker, 'c');
+        if ($handle === false) {
+            return;
+        }
+        try {
+            if (!flock($handle, LOCK_EX | LOCK_NB)) {
+                return; // un'altra richiesta la sta già eseguendo
+            }
+            touch($marker, $this->clock->now()->getTimestamp());
+            $this->run();
+        } catch (Throwable $e) {
+            $this->logger->error('Manutenzione non riuscita: ' . $e->getMessage(), ['exception' => $e]);
+        } finally {
+            flock($handle, LOCK_UN);
+            fclose($handle);
+        }
+    }
+
+    /**
+     * @return array<string, int> righe o file eliminati per voce
+     */
+    public function run(): array
+    {
+        $now = $this->clock->now();
+        $result = [
+            'sessions' => $this->sessions->deleteInactiveSince($now->modify('-' . SessionMiddleware::IDLE_TIMEOUT . ' seconds')),
+            'login_attempts' => $this->loginAttempts->deleteOlderThan($now->modify('-1 day')),
+            'password_resets' => $this->passwordResets->deleteExpired($now->modify('-1 day')),
+            'contact_messages' => $this->db->execute(
+                'DELETE FROM contact_messages WHERE created_at < ?',
+                [Dates::toDb($now->modify('-' . $this->retentionMonths() . ' months'))],
+            ),
+            'cache_files' => $this->clearExpiredCache(),
+        ];
+        $this->logger->info('Manutenzione eseguita', $result);
+
+        return $result;
+    }
+
+    private function retentionMonths(): int
+    {
+        $value = $this->db->fetchValue("SELECT value FROM settings WHERE `key` = 'contact.retention_months'");
+        $months = \is_string($value) ? json_decode($value) : null;
+
+        return \is_int($months) && $months > 0 ? $months : self::DEFAULT_RETENTION_MONTHS;
+    }
+
+    /** Elimina i file della cache applicativa più vecchi di un giorno (la cache vera arriva in F2). */
+    private function clearExpiredCache(): int
+    {
+        $deleted = 0;
+        $limit = $this->clock->now()->getTimestamp() - 86400;
+        foreach (glob($this->config->storagePath() . '/cache/*.cache') ?: [] as $file) {
+            if (@filemtime($file) < $limit && @unlink($file)) {
+                $deleted++;
+            }
+        }
+
+        return $deleted;
+    }
+}
