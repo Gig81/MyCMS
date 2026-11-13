@@ -13,6 +13,11 @@ RUN apt-get update \
 
 RUN a2enmod rewrite headers
 
+# Porta 8081: l'app servita in una sottocartella (vedi vhost.conf)
+RUN echo "Listen 8081" >> /etc/apache2/ports.conf \
+    && mkdir -p /var/www/subroot/sottocartella \
+    && ln -s /var/www/html/api/public /var/www/subroot/sottocartella/cms
+
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 COPY php.ini /usr/local/etc/php/conf.d/zz-mycms.ini

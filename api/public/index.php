@@ -28,4 +28,7 @@ if (!\is_string($appRoot)) {
 
 require $appRoot . '/vendor/autoload.php';
 
-MyCms\Kernel::create(MyCms\Config::load($appRoot), __DIR__)->run();
+// L'app può stare in una sottocartella del dominio (§8): il prefisso è la cartella di index.php.
+$basePath = MyCms\Http\BasePath::fromScriptName(\is_string($_SERVER['SCRIPT_NAME'] ?? null) ? $_SERVER['SCRIPT_NAME'] : '/index.php');
+
+MyCms\Kernel::create(MyCms\Config::load($appRoot), __DIR__, $basePath)->run();

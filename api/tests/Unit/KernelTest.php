@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyCms\Tests\Unit;
 
 use MyCms\Config;
+use MyCms\Http\BasePath;
 use MyCms\Kernel;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -73,13 +74,49 @@ final class KernelTest extends TestCase
         self::assertSame(404, $this->handle('/api/inesistente')->getStatusCode());
     }
 
+    #[Test]
+    public function inSottocartellaLeRotteRispondonoSottoIlPrefisso(): void
+    {
+        $response = $this->handle('/Pubblica/CMS/api/health', basePath: '/Pubblica/CMS');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(404, $this->handle('/Pubblica/CMS/api/inesistente', basePath: '/Pubblica/CMS')->getStatusCode());
+    }
+
+    #[Test]
+    public function inSottocartellaLaShellPuntaAgliAssetSottoIlPrefisso(): void
+    {
+        file_put_contents(
+            $this->publicDir . '/index.html',
+            '<!doctype html><html><head><script type="module" src="./assets/index-abc.js"></script>'
+            . '<link rel="stylesheet" href="./assets/index-abc.css"></head><body></body></html>',
+        );
+
+        $html = (string) $this->handle('/Pubblica/CMS/moto/viaggi', basePath: '/Pubblica/CMS')->getBody();
+
+        self::assertStringContainsString('src="/Pubblica/CMS/assets/index-abc.js"', $html);
+        self::assertStringContainsString('href="/Pubblica/CMS/assets/index-abc.css"', $html);
+        self::assertStringContainsString('<meta name="mycms-base" content="/Pubblica/CMS"></head>', $html);
+    }
+
+    #[Test]
+    public function allaRadiceIlMetaBaseEVuoto(): void
+    {
+        file_put_contents($this->publicDir . '/index.html', '<html><head><script src="./assets/a.js"></script></head></html>');
+
+        $html = (string) $this->handle('/')->getBody();
+
+        self::assertStringContainsString('src="/assets/a.js"', $html);
+        self::assertStringContainsString('<meta name="mycms-base" content="">', $html);
+    }
+
     /**
      * @param array<string, string> $env
      */
-    private function handle(string $path, array $env = []): ResponseInterface
+    private function handle(string $path, array $env = [], string $basePath = ''): ResponseInterface
     {
         $config = Config::fromArray(['APP_ENV' => 'test'] + $env, \dirname(__DIR__, 2));
-        $app = Kernel::create($config, $this->publicDir);
+        $app = Kernel::create($config, $this->publicDir, BasePath::fromString($basePath));
 
         return $app->handle((new ServerRequestFactory())->createServerRequest('GET', $path));
     }

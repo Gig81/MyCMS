@@ -8,7 +8,7 @@ Lo script [tools/verifica-hosting/](../tools/verifica-hosting/) controlla sull'h
 |---|---|
 | PHP | Versione ≥ 8.4, SAPI, OPcache, estensioni richieste, codifica reale JPEG/PNG/GIF/WebP/AVIF con GD, Argon2id |
 | Configurazione | `.user.ini` applicato, limiti di memoria e upload, `display_errors`, opzioni di sessione, `open_basedir`, `disable_functions` |
-| Apache | `.htaccess` letto e `mod_rewrite` attivo (`AllowOverride`), riscrittura di un URL, `mod_headers`, `Require all denied` (403) |
+| Apache | `.htaccess` letto e `mod_rewrite` attivo (`AllowOverride`), riscrittura di un URL, `mod_headers`, `mod_expires`, `Require all denied` (403) |
 | Reverse proxy | `REMOTE_ADDR`, `HTTPS`, `X-Forwarded-For/Proto/Host`. L'IP del client viene mascherato nel report |
 | Filesystem | **Cartella sopra `htdocs` scrivibile** (crea e cancella una cartella di prova), `htdocs` scrivibile, cartella temporanea, spazio libero |
 | Posta | `mail()` disponibile, `sendmail_path`, invio di prova facoltativo |
@@ -18,7 +18,7 @@ Lo script non lascia modifiche: la cartella e la tabella di prova vengono rimoss
 
 ## Procedura
 
-1. In [verifica.php](../tools/verifica-hosting/verifica.php) sostituisci `CAMBIAMI` nella costante `TOKEN` con una stringa casuale di almeno 16 caratteri. **Non committare** il file modificato.
+1. In [verifica.php](../tools/verifica-hosting/verifica.php) sostituisci il segnaposto della costante `TOKEN` con una stringa casuale di almeno 16 caratteri tra lettere, cifre, `-` e `_` (il segnaposto, con gli spazi, viene sempre rifiutato). **Non committare** il file con il token reale.
 2. Carica via SFTP l'intera cartella `verifica-hosting/`, file nascosti compresi (`.htaccess`, `.user.ini`), dentro `htdocs/`.
 3. Attendi qualche minuto: PHP in CGI rilegge `.user.ini` ogni `user_ini.cache_ttl` secondi, di solito 300.
 4. Apri `https://<dominio>/verifica-hosting/`, inserisci il token e, se vuoi, le credenziali del DB e un indirizzo per l'email di prova.
@@ -35,8 +35,21 @@ Lo script non lascia modifiche: la cartella e la tabella di prova vengono rimoss
 
 ## Risultati
 
-> Da compilare dopo l'esecuzione sull'hosting.
+Esecuzione del 2026-11-12: **46 OK · 3 attenzione · 0 errori**. Lo script è stato eseguito da una sottocartella di `htdocs`. Dominio, account e utente DB sono omessi di proposito: il repository è pubblico.
 
-| Data | Esito | Layout scelto | Note |
-|---|---|---|---|
-| — | — | — | — |
+| Area | Esito | Conseguenza |
+|---|---|---|
+| PHP | 8.4.27, SAPI `cgi-fcgi`, tutte le estensioni richieste; GD codifica JPEG/PNG/GIF/WebP/AVIF; Argon2id disponibile | Nessuna |
+| OPcache | **Non attivo** | Va misurato il TTFB in staging; da chiedere al provider |
+| `.user.ini` | Applicato (`display_errors` Off, sessione strict e HttpOnly, 256M, upload 32M) | Nessuna |
+| `.htaccess` | `mod_rewrite` e `Require all denied` (403) funzionano | Nessuna |
+| `mod_headers` | **Assente** | Header di sicurezza impostati da PHP (§9.1) |
+| `mod_expires` | Non ancora verificato (controllo aggiunto dopo l'esecuzione) | Da rieseguire: decide la cache di `assets/` e `media/` (§9.2) |
+| Reverse proxy | `REMOTE_ADDR` 127.0.0.x, `HTTPS=on`, `X-Forwarded-Proto: https`, `X-Forwarded-For` presente; `X-Forwarded-Host` assente; `X-Forwarded-Port` con una porta interna | Trusted Proxy su `127.0.0.0/8`; `X-Forwarded-Port` ignorato |
+| HSTS | Non impostato dal proxy | Impostato da PHP, senza `includeSubDomains` |
+| Cartella sopra `htdocs` | **Non scrivibile** | **Layout alternativo**: tutto nella cartella di installazione (§12) |
+| `htdocs`, `/tmp` | Scrivibili | Nessuna |
+| Posta | `mail()` tramite sendmail wrapper; invio di prova accettato | `MAIL_TRANSPORT=mail` in produzione |
+| Database | MySQL 8.0.46, connessione 16 ms, query 0,3 ms; `sql_mode` strict; server `utf8mb4_0900_ai_ci` e `time_zone=SYSTEM` (CET); ALL PRIVILEGES su un solo schema; DDL, FULLTEXT, JSON ed emoji funzionano | Sessione DB in UTC; collation esplicita nelle migrazioni |
+
+**Decisioni conseguenti** (riportate nel piano, v0.3): installazione in **sottocartella** con prefisso ricavato a runtime (§8); layout alternativo (§12); header HTTP da PHP (§9.1); `robots.txt` sostituito da `noindex` (§9.3).

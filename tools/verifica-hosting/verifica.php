@@ -16,9 +16,9 @@ declare(strict_types=1);
  * e una tabella di prova. Non salva né mostra la password del database.
  */
 
-const TOKEN = 'CAMBIAMI';
+const TOKEN = 'TOKEN DI VERIFICA DA CAMBIARE (almeno 16 caratteri)';
 const USER_INI_MARKER = '1777';
-const FILES = ['verifica.php', '.htaccess', '.user.ini', 'segreto.txt'];
+const FILES = ['verifica.php', '.htaccess', '.user.ini', 'segreto.txt', 'statico.txt'];
 
 // Sonde per le auto-richieste (mod_rewrite, mod_headers): non rivelano nulla.
 if (isset($_GET['probe'])) {
@@ -44,7 +44,8 @@ function post(string $key): string
     return isset($_POST[$key]) && is_string($_POST[$key]) ? trim($_POST[$key]) : '';
 }
 
-$configured = TOKEN !== 'CAMBIAMI' && strlen(TOKEN) >= 16;
+// Solo lettere, cifre, "-" e "_": così un segnaposto (con spazi) non vale mai come token.
+$configured = preg_match('/^[A-Za-z0-9_-]{16,}$/', TOKEN) === 1;
 $authorized = $configured && hash_equals(TOKEN, post('token'));
 
 // ---------------------------------------------------------------------------
@@ -53,7 +54,7 @@ $authorized = $configured && hash_equals(TOKEN, post('token'));
 if (!$authorized) {
     $error = '';
     if (!$configured) {
-        $error = 'Token non configurato: modifica la costante TOKEN in verifica.php (almeno 16 caratteri) e ricarica il file.';
+        $error = 'Token non configurato: imposta la costante TOKEN in verifica.php (almeno 16 caratteri tra lettere, cifre, - e _) e ricarica il file.';
     } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $error = 'Token non valido.';
         usleep(500000);
@@ -241,6 +242,9 @@ if ($probe['status'] === 0) {
     add($s, $rewrite['body'] === 'mycms-probe-rewrite' ? 'ok' : 'fail', 'URL riscritto (/rewrite-test)', 'HTTP ' . $rewrite['status']);
     $header = stripos($probe['headers'], 'x-mycms-verifica:') !== false;
     add($s, $header ? 'ok' : 'warn', 'mod_headers (Header set)', $header ? 'sì' : 'no', $header ? '' : 'gli header di sicurezza andranno impostati da PHP');
+    $static = fetchUrl($base . '/statico.txt');
+    $expires = (bool) preg_match('/^(expires:|cache-control:.*max-age=)/mi', $static['headers']);
+    add($s, $expires ? 'ok' : 'warn', 'mod_expires (cache dei file statici)', $expires ? 'sì' : 'no', $expires ? 'si usa per assets/ e media/' : 'senza mod_headers né mod_expires assets/ e media/ restano senza Cache-Control');
     $denied = fetchUrl($base . '/segreto.txt');
     add($s, $denied['status'] === 403 ? 'ok' : 'fail', 'Require all denied', 'HTTP ' . $denied['status'], 'atteso 403: serve a proteggere app/ e storage/ se stanno in htdocs');
     $hsts = stripos($probe['headers'], 'strict-transport-security:') !== false;

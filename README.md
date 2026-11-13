@@ -51,6 +51,7 @@ docker compose up
 |---|---|---|
 | Sito (dev server Vite) | http://localhost:5173 | Hot reload; inoltra `/api` a PHP aggiungendo `X-Forwarded-*` come il proxy di produzione |
 | PHP + Apache | http://localhost:8080 | Serve le API e la build in `api/public/` (come in produzione) |
+| PHP + Apache in sottocartella | http://localhost:8081/sottocartella/cms/ | La stessa app installata sotto un prefisso, come sull'hosting |
 | Mailpit | http://localhost:8025 | Email inviate dall'applicazione |
 | MySQL | localhost:3306 | Database `mycms` e `mycms_test` (per i test di integrazione) |
 

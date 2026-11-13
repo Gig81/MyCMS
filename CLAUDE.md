@@ -49,6 +49,9 @@ I test di integrazione PHP girano su un MySQL reale ricreato dalle migrazioni, n
 
 ## Vincoli dell'hosting di produzione (§3), che condizionano il codice
 
+- **Installazione in sottocartella** (§8): mai URL assoluti scritti a mano come `/api/...` o `/assets/...`. Backend: `MyCms\Http\BasePath` (ricavato da `SCRIPT_NAME`, impostato con `$app->setBasePath()`); i path nel DB sono senza prefisso. Frontend: `withBase()` da `web/src/shared/basePath.ts` (legge `<meta name="mycms-base">`). In locale la porta 8081 serve l'app sotto `/sottocartella/cms` e gli E2E girano su entrambe le porte, con path relativi (`api/health`, non `/api/health`).
+- Layout alternativo (§12): tutto nella cartella di installazione, `app/`, `storage/` e `.env` protetti da `.htaccess`. `mod_headers` assente: gli header HTTP si impostano da PHP.
+
 - Hosting condiviso Apache + PHP-FPM/CGI, **senza** Node, Composer, SSH, cron, Imagick, APCu o Redis. Si fa il deploy di uno zip costruito dalla CI e caricato via SFTP.
 - HTTPS terminato da un reverse proxy: PHP vede `REMOTE_ADDR=127.0.0.x`. IP reale e schema vanno ricavati da `X-Forwarded-*` **solo** tramite il middleware Trusted Proxy (`TRUSTED_PROXIES`). Servono per rate limit, log, URL assoluti e cookie `Secure`.
 - Limiti di 256M di memoria e 120 s, e limiti di CPU: niente lavori lunghi in una richiesta. Le immagini arrivano già ridimensionate dal client (≤ 2560 px), una per richiesta; le varianti sono generate con GD una alla volta.

@@ -13,6 +13,12 @@ DirectoryIndex verifica.php
     Header always set X-MyCms-Verifica "1"
 </IfModule>
 
+# Alternativa a mod_headers per la cache dei file statici (assets/, media/)
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/plain "access plus 1 hour"
+</IfModule>
+
 # Prova di "Require all denied" (protezione di app/ e storage/ nel layout alternativo)
 <Files "segreto.txt">
     Require all denied

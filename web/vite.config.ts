@@ -22,7 +22,10 @@ function cleanAssets(): Plugin {
 // Il proxy aggiunge X-Forwarded-For/Proto/Host come il reverse proxy di produzione (§3, §11).
 const proxy = { target: apiTarget, xfwd: true };
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // In build gli asset sono relativi ("./assets/..."): il backend li rende assoluti rispetto alla
+  // cartella di installazione, così lo stesso pacchetto funziona alla radice o in una sottocartella (§8).
+  base: command === 'build' ? './' : '/',
   plugins: [react(), cleanAssets()],
   build: {
     outDir,
@@ -46,4 +49,4 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}', 'tests/**/*.test.{ts,tsx}'],
     css: { modules: { classNameStrategy: 'non-scoped' } },
   },
-});
+}));

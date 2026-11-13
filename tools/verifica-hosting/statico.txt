@@ -1,0 +1,1 @@
+File statico per verificare mod_expires.

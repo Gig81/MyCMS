@@ -3,7 +3,8 @@ services:
   php:
     build: docker/php
     ports:
-      - "8080:80"
+      - "8080:80"     # app alla radice
+      - "8081:8081"   # app in sottocartella: /sottocartella/cms
     env_file: .env
     volumes:
       - .:/var/www/html

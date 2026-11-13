@@ -1,6 +1,6 @@
 # MyCms: specifiche e piano di sviluppo dell'MVP
 
-> Versione 0.2 · 2026-11-12 · Stato: bozza da approvare
+> Versione 0.3 · 2026-11-12 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella
 
 ## 1. Scopo e perimetro
 
@@ -40,18 +40,19 @@ Fuori perimetro: vedi §14.
 
 | Elemento | Valore | Conseguenza per MyCms |
 |---|---|---|
-| Server | Hosting condiviso, Debian 12, **Apache** | Routing tramite `.htaccess` (mod_rewrite): **verificare in F0** che `AllowOverride` lo consenta |
-| PHP | **8.4.27**, SAPI **CGI/FastCGI**, OPcache attivo | Si può usare `.user.ini` per sovrascrivere le direttive |
+| Server | Hosting condiviso, Debian 12, **Apache** | Routing tramite `.htaccess`: **verificato in F0**, `mod_rewrite` e `Require all denied` funzionano. **`mod_headers` non disponibile**: gli header si impostano da PHP (§9.1) |
+| PHP | **8.4.27**, SAPI **CGI/FastCGI**. OPcache **non attivo** (verifica F0) | `.user.ini` applicato (verificato). Senza OPcache ogni richiesta ricompila il codice: il TTFB < 300 ms (§9.2) va misurato in staging, ed è da chiedere al provider se OPcache si può attivare |
 | Estensioni disponibili | `pdo_mysql`, `gd` (con WebP/AVIF), `intl`, `mbstring`, `fileinfo`, `exif`, `sodium`, `curl`, `zip`, `openssl`, `pdo_sqlite` | Nessuna estensione aggiuntiva richiesta. **Niente** Imagick, APCu o Redis |
 | Limiti PHP | `memory_limit` 256M, `upload_max_filesize`/`post_max_size` 32M, `max_file_uploads` 20, `max_execution_time` 120 s | Upload di una foto per richiesta. Ridimensionamento lato client prima dell'upload (§6.3) |
 | Limiti di CPU dell'hosting | Variabili `MAX_CPS`, `SEC_CPS`, `LOCK_CPS`, `AVG_LIMIT` | Niente elaborazioni lunghe in una singola richiesta. Varianti delle immagini generate a una a una |
-| HTTPS | Terminato da un **reverse proxy**. PHP vede `REMOTE_ADDR=127.0.0.x`, `SERVER_PORT=80`, `HTTPS=on`, `X-Forwarded-Proto: https`, `X-Forwarded-For: <ip client>` | Middleware **Trusted Proxy**: fidarsi degli header `X-Forwarded-*` solo da `127.0.0.0/8`. Usare l'IP reale per log e rate limit, e lo schema reale per URL e cookie `Secure` |
+| HTTPS | Terminato da un **reverse proxy**. PHP vede `REMOTE_ADDR=127.0.0.x`, `SERVER_PORT=80`, `HTTPS=on`, `X-Forwarded-Proto: https`, `X-Forwarded-For: <ip client>` (verificato). `X-Forwarded-Host` assente; `X-Forwarded-Port` presente ma con una porta interna del proxy | Middleware **Trusted Proxy**: fidarsi degli header `X-Forwarded-*` solo da `127.0.0.0/8`. Usare l'IP reale per log e rate limit, e lo schema reale per URL e cookie `Secure`. Host da `Host`; **ignorare `X-Forwarded-Port`** (gli URL assoluti vengono da `APP_URL`) |
 | Default PHP da correggere | `display_errors=On`, `session.cookie_httponly=Off`, `session.cookie_secure=Off`, `session.use_strict_mode=Off`, `expose_php=On` | Il bootstrap dell'app e `.user.ini` impostano valori sicuri (§9.1) |
 | Sessioni PHP di default | Su file in `/var/lib/php/sessions` (condiviso), `gc_maxlifetime` 1440 | Sessioni salvate **su DB** (tabella `sessions`) |
 | Posta | `mail()` tramite sendmail wrapper | Email di reset della password via `mail()`, con un'interfaccia che permette di passare a SMTP |
 | Fuso orario | `Europe/Rome` | DB in **UTC**, visualizzazione in `Europe/Rome` |
-| Docroot | `/home/<account>/<dominio>/htdocs` | **Verificare in F0** se si può scrivere nella cartella superiore a `htdocs`. Se sì, codice e storage vanno lì; altrimenti dentro `htdocs`, protetti da `.htaccess` (§12) |
-| Database | MySQL 8.0 su host separato | Configurazione tramite `DB_HOST`/`DB_PORT` |
+| Docroot | `/home/<account>/<dominio>/htdocs` | Cartella superiore a `htdocs` **non scrivibile** (verifica F0): si usa il layout alternativo, con tutto dentro la cartella di installazione e `app/`, `storage/`, `.env` protetti da `.htaccess` (§12) |
+| Percorso di installazione | **Sottocartella** del dominio (es. `/<cartella>/<sottocartella>`), non la radice | Prefisso URL ricavato a runtime (§8). `robots.txt` alla radice del dominio non è gestito da MyCms (§9.3) |
+| Database | MySQL 8.0 su host separato. Server con `time_zone=SYSTEM` (CET) e collation `utf8mb4_0900_ai_ci`; privilegi completi su un solo schema | Configurazione tramite `DB_HOST`/`DB_PORT`. La connessione imposta `time_zone='+00:00'`; le migrazioni dichiarano esplicitamente `utf8mb4_unicode_ci` su ogni tabella. Un solo schema: i test di integrazione non girano mai sul DB di produzione |
 | Strumenti sul server | Niente Node, niente Composer, accesso via FTP/SFTP | Il deploy carica un pacchetto già costruito dalla CI (§12) |
 
 ## 4. Architettura
@@ -288,6 +289,14 @@ Regole:
 - niente slash finale (redirect 301 verso la forma senza);
 - nessun `index.php` visibile.
 
+**Installazione in sottocartella.** MyCms può stare sotto un prefisso (es. `/<cartella>/<sottocartella>`). Le forme della tabella sopra sono relative a quel prefisso:
+- il prefisso si ricava a runtime dalla posizione di `index.php` (`SCRIPT_NAME`), senza configurazione, così lo stesso pacchetto funziona alla radice o in sottocartella;
+- i path salvati nel DB (`categories.path`, `menu_items.path`, `redirects.source_path`/`target_path`, `not_found_log.path`) **non** includono il prefisso: il backend lo toglie in ingresso e lo aggiunge in uscita;
+- la regola "tutto minuscolo" vale per la parte dopo il prefisso, che può contenere maiuscole;
+- la build di Vite usa asset relativi, che la shell rende assoluti sotto il prefisso. Il prefisso arriva alla SPA nel meta `mycms-base` e lo usano il router e il client API;
+- `APP_URL` contiene il prefisso (es. `https://www.example.com/cartella/cms`) e serve per gli URL assoluti (canonical, sitemap, OG, email);
+- la home è `<prefisso>/`: la richiesta senza slash finale viene reindirizzata da Apache (`DirectorySlash`). Da verificare in F4 che il redirect usi lo schema `https` del proxy.
+
 **Canonical:** per ogni contenuto c'è un solo URL canonico (la voce di menu più specifica). Le altre forme rispondono con un 301 verso il canonico.
 
 ## 9. Requisiti non funzionali
@@ -319,7 +328,8 @@ Regole:
   - `X-Content-Type-Options: nosniff`;
   - `Referrer-Policy: strict-origin-when-cross-origin`;
   - `X-Frame-Options: DENY` / `frame-ancestors 'none'`;
-  - `Strict-Transport-Security`.
+  - `Strict-Transport-Security` **senza** `includeSubDomains`: il dominio ospita anche altri contenuti.
+  - `mod_headers` non è disponibile sull'hosting: tutti gli header vengono impostati da PHP, nelle risposte di `index.php`.
 - **Configurazione PHP** imposta dal bootstrap e da `.user.ini`:
   - `display_errors=0`, `log_errors=1`, `error_log` su file in storage;
   - `expose_php=0`;
@@ -338,6 +348,7 @@ Regole:
 - **Cache HTTP:**
   - asset con hash nel nome → `Cache-Control: public, max-age=31536000, immutable`;
   - media → 30 giorni;
+  - senza `mod_headers` la cache dei file statici dipende da `mod_expires` (verifica in corso); se manca, gli asset restano con la cache euristica del browser;
   - API pubbliche → `ETag` + `max-age=60`;
   - API admin → `no-store`.
 - **Cache applicativa** su file (`storage/cache`) per menu, impostazioni e blocchi, invalidata a ogni modifica admin.
@@ -353,7 +364,7 @@ Regole:
   - `<noscript>` con titolo e testo del contenuto;
   - `lang="it"`.
 - `sitemap.xml` generata con tutti i contenuti pubblici e `lastmod`.
-- `robots.txt` che esclude `/admin`, `/api`, `/accedi`, `/cerca`.
+- `robots.txt` che esclude `/admin`, `/api`, `/accedi`, `/cerca`. I crawler leggono `robots.txt` solo alla radice del dominio: con l'installazione in sottocartella le stesse esclusioni si ottengono con `X-Robots-Tag: noindex` / `<meta name="robots">`, sempre emessi. La sitemap si registra in Search Console.
 - Contenuti `registered` esclusi da sitemap e ricerca pubblica, con `noindex`.
 
 ### 9.4 Accessibilità
@@ -379,7 +390,7 @@ Regole:
 
 ```
 APP_ENV=production|development|test
-APP_URL=https://www.example.com
+APP_URL=https://www.example.com        # con l'eventuale sottocartella, senza slash finale
 APP_KEY=
 APP_TIMEZONE=Europe/Rome
 DB_HOST=
@@ -433,12 +444,12 @@ MEDIA_PATH=          # default <public>/media
    - `public/`: `index.php`, `.htaccess`, `.user.ini`, `assets/` della build Vite, `index.html`;
    - `app/`: `src/`, `config/`, `migrations/`, `vendor/` installato con `--no-dev --optimize-autoloader`, `bin/`;
    - `storage/`: vuoto, con `.htaccess` `Require all denied`.
-2. **Layout sul server.** Preferito:
+2. **Layout sul server.** Sull'hosting attuale si usa il layout **alternativo**: la cartella superiore a `htdocs` non è scrivibile (verifica F0). Preferito, dove possibile:
    ```
    /home/<account>/<dominio>/mycms/        → app/ + storage/
    /home/<account>/<dominio>/htdocs/       → public/ + media/
    ```
-   Alternativa se la cartella superiore non è scrivibile: tutto dentro `htdocs/`, con `app/`, `storage/` e `vendor/` protetti da `.htaccess` (`Require all denied`) e un test E2E che verifica il 403 su quei percorsi.
+   Alternativa se la cartella superiore non è scrivibile (caso attuale): tutto dentro la cartella di installazione (`htdocs/` o una sua sottocartella), con `app/` (che contiene `vendor/`), `storage/` e `.env` protetti da `.htaccess` (`Require all denied`) e un test E2E che verifica il 403 su quei percorsi. `index.php` trova `app/` accanto a sé.
 3. **Upload via SFTP o FTPS.** Con uno script `deploy` (lftp/rsync) oppure a mano. `.env` e `media/` non vengono mai sovrascritti.
 4. Dopo l'upload: `POST /api/admin/system/migrate` (oppure la CLI in locale puntata al DB remoto, se raggiungibile).
 5. **Rollback:** si ricarica lo zip della versione precedente. Le migrazioni devono essere **solo additive** all'interno della stessa major.
