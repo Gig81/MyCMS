@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyCms\Infrastructure\Database;
 
 use PDO;
+use PDOException;
 use PDOStatement;
 use Throwable;
 
@@ -16,6 +17,8 @@ use Throwable;
  */
 final class Database
 {
+    public const TRANSACTION_ATTEMPTS = 3;
+
     private ?PDO $pdo = null;
     private int $queries = 0;
 
@@ -112,15 +115,23 @@ final class Database
         if ($pdo->inTransaction()) {
             return $callback();
         }
-        $pdo->beginTransaction();
-        try {
-            $result = $callback();
-            $pdo->commit();
+        // Deadlock (1213) e timeout dei lock (1205) fra richieste concorrenti: MySQL annulla la
+        // transazione e va ripetuta. Le callback toccano solo il DB, quindi ripeterle è sicuro.
+        for ($attempt = 1; ; ++$attempt) {
+            $pdo->beginTransaction();
+            try {
+                $result = $callback();
+                $pdo->commit();
 
-            return $result;
-        } catch (Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
+                return $result;
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                $code = $e instanceof PDOException ? ($e->errorInfo[1] ?? null) : null;
+                if (!\in_array($code, [1213, 1205], true) || $attempt >= self::TRANSACTION_ATTEMPTS) {
+                    throw $e;
+                }
+                usleep(random_int(20_000, 80_000) * $attempt);
+            }
         }
     }
 

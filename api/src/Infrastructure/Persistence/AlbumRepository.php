@@ -117,6 +117,9 @@ final readonly class AlbumRepository
     /** Aggiunge una foto in fondo all'album (se non c'è già); la prima foto diventa la copertina. */
     public function appendPhoto(int $albumId, int $mediaId, DateTimeImmutable $now): void
     {
+        // Due upload in parallelo nello stesso album (M2) andrebbero in deadlock sul calcolo di
+        // MAX(ordering): il lock sulla riga dell'album li mette in fila (va chiamata in transazione).
+        $this->db->fetchValue('SELECT id FROM albums WHERE id = ? FOR UPDATE', [$albumId]);
         $this->db->execute(
             'INSERT IGNORE INTO album_photos (album_id, media_id, caption, ordering, created_at, updated_at)
              SELECT :a1, :m1, \'\', COALESCE(MAX(ordering), -1) + 1, :t1, :t2 FROM album_photos WHERE album_id = :a2',

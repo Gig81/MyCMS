@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MyCms API
-  version: 0.4.0
+  version: 0.5.0
   description: |
     API JSON di MyCms (§7 del piano). I path sono relativi alla cartella di installazione
     (es. `/cartella/cms/api/...` se MyCms è in una sottocartella).
@@ -38,6 +38,8 @@ tags:
     description: Redirect e registro dei 404 (A13), solo ruolo admin
   - name: Admin media
     description: Media library e album (A9, A10), solo ruolo admin
+  - name: Admin contatti
+    description: Messaggi del form dei contatti (A16), solo ruolo admin
   - name: Admin impostazioni
     description: Impostazioni del sito (A14, A17), solo ruolo admin
   - name: Admin utenti
@@ -667,6 +669,104 @@ paths:
                   message: { type: string }
         '403': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/contact-messages:
+    get:
+      tags: [Admin contatti]
+      summary: Messaggi del form dei contatti, dal più recente (A16)
+      description: Senza filtro di stato lo spam è escluso. `meta.new` è il numero di messaggi nuovi (badge della dashboard).
+      operationId: adminListContactMessages
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/ContactMessageStatus' } }
+        - { name: q, in: query, schema: { type: string }, description: 'Testo cercato in nome, email e oggetto' }
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+      responses:
+        '200':
+          description: Pagina di messaggi
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: '#/components/schemas/ContactMessage' } }
+                  meta:
+                    allOf:
+                      - $ref: '#/components/schemas/PageMeta'
+                      - type: object
+                        required: [new]
+                        properties:
+                          new: { type: integer }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
+  /api/admin/contact-messages/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Admin contatti]
+      summary: Dettaglio di un messaggio
+      operationId: adminGetContactMessage
+      responses:
+        '200':
+          description: Messaggio
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactMessage' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      tags: [Admin contatti]
+      summary: Cambia lo stato (letto, archiviato, spam, nuovo)
+      operationId: adminUpdateContactMessage
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/ContactMessageStatus' }
+      responses:
+        '200':
+          description: Messaggio aggiornato
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactMessage' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+    delete:
+      tags: [Admin contatti]
+      summary: Elimina un messaggio
+      operationId: adminDeleteContactMessage
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '204': { description: Messaggio eliminato }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/contact-messages/{id}/resend:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    post:
+      tags: [Admin contatti]
+      summary: Reinvia l'email del messaggio a contact.recipient_email
+      description: 409 `no-recipient` se l'email destinataria non è impostata, `mail-failed` se l'invio non riesce.
+      operationId: adminResendContactMessage
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Email inviata
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ContactMessage' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 
   /api/admin/media:
     get:
@@ -2545,3 +2645,24 @@ components:
         access: { $ref: '#/components/schemas/Access' }
         is_published: { type: boolean, default: true }
         ordering: { type: integer, minimum: 0 }
+
+    # --- Messaggi di contatto (F5) -------------------------------------------------------------
+
+    ContactMessageStatus:
+      type: string
+      enum: [new, read, archived, spam]
+
+    ContactMessage:
+      type: object
+      required: [id, name, email, subject, message, ip, user_agent, status, mail_sent, created_at]
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        email: { type: string }
+        subject: { type: string }
+        message: { type: string }
+        ip: { type: string }
+        user_agent: { type: string }
+        status: { $ref: '#/components/schemas/ContactMessageStatus' }
+        mail_sent: { type: boolean }
+        created_at: { type: string, format: date-time }

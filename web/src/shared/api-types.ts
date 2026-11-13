@@ -488,6 +488,69 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/contact-messages': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Messaggi del form dei contatti, dal più recente (A16)
+     * @description Senza filtro di stato lo spam è escluso. `meta.new` è il numero di messaggi nuovi (badge della dashboard).
+     */
+    get: operations['adminListContactMessages'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/contact-messages/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    /** Dettaglio di un messaggio */
+    get: operations['adminGetContactMessage'];
+    /** Cambia lo stato (letto, archiviato, spam, nuovo) */
+    put: operations['adminUpdateContactMessage'];
+    post?: never;
+    /** Elimina un messaggio */
+    delete: operations['adminDeleteContactMessage'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/contact-messages/{id}/resend': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reinvia l'email del messaggio a contact.recipient_email
+     * @description 409 `no-recipient` se l'email destinataria non è impostata, `mail-failed` se l'invio non riesce.
+     */
+    post: operations['adminResendContactMessage'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/media': {
     parameters: {
       query?: never;
@@ -1697,6 +1760,21 @@ export interface components {
       is_published: boolean;
       ordering?: number;
     };
+    /** @enum {string} */
+    ContactMessageStatus: 'new' | 'read' | 'archived' | 'spam';
+    ContactMessage: {
+      id: number;
+      name: string;
+      email: string;
+      subject: string;
+      message: string;
+      ip: string;
+      user_agent: string;
+      status: components['schemas']['ContactMessageStatus'];
+      mail_sent: boolean;
+      /** Format: date-time */
+      created_at: string;
+    };
   };
   responses: {
     /** @description Errore */
@@ -2544,6 +2622,144 @@ export interface operations {
       };
       403: components['responses']['Problem'];
       422: components['responses']['ValidationProblem'];
+    };
+  };
+  adminListContactMessages: {
+    parameters: {
+      query?: {
+        status?: components['schemas']['ContactMessageStatus'];
+        /** @description Testo cercato in nome, email e oggetto */
+        q?: string;
+        page?: components['parameters']['Page'];
+        per_page?: components['parameters']['PerPage'];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Pagina di messaggi */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            data: components['schemas']['ContactMessage'][];
+            meta: components['schemas']['PageMeta'] & {
+              new: number;
+            };
+          };
+        };
+      };
+      401: components['responses']['Problem'];
+      403: components['responses']['Problem'];
+      422: components['responses']['ValidationProblem'];
+    };
+  };
+  adminGetContactMessage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Messaggio */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ContactMessage'];
+        };
+      };
+      404: components['responses']['Problem'];
+    };
+  };
+  adminUpdateContactMessage: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          status: components['schemas']['ContactMessageStatus'];
+        };
+      };
+    };
+    responses: {
+      /** @description Messaggio aggiornato */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ContactMessage'];
+        };
+      };
+      404: components['responses']['Problem'];
+      422: components['responses']['ValidationProblem'];
+    };
+  };
+  adminDeleteContactMessage: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Messaggio eliminato */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      404: components['responses']['Problem'];
+    };
+  };
+  adminResendContactMessage: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path: {
+        id: components['parameters']['Id'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Email inviata */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ContactMessage'];
+        };
+      };
+      404: components['responses']['Problem'];
+      409: components['responses']['Problem'];
     };
   };
   adminListMedia: {

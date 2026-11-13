@@ -28,5 +28,10 @@ export default tseslint.config(
   },
   // Punto d'ingresso: monta l'app e non esporta componenti.
   { files: ['src/main.tsx'], rules: { 'react-refresh/only-export-components': 'off' } },
+  // Moduli dell'admin che esportano componenti insieme a funzioni e hook di supporto.
+  {
+    files: ['src/admin/ui.tsx', 'src/admin/components/*.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
   prettier,
 );

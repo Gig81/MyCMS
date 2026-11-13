@@ -10,6 +10,7 @@ use MyCms\Http\Controller\Admin\ArticleController;
 use MyCms\Http\Controller\Admin\AuditLogController;
 use MyCms\Http\Controller\Admin\BlockController;
 use MyCms\Http\Controller\Admin\CategoryController;
+use MyCms\Http\Controller\Admin\ContactMessageController;
 use MyCms\Http\Controller\Admin\MediaController;
 use MyCms\Http\Controller\Admin\MenuItemController;
 use MyCms\Http\Controller\Admin\RedirectController;
@@ -96,6 +97,11 @@ return static function (App $app): void {
         $admin->get('/settings', [SettingsController::class, 'show']);
         $admin->put('/settings', [SettingsController::class, 'update']);
         $admin->get('/audit-log', [AuditLogController::class, 'index']);
+        $admin->get('/contact-messages', [ContactMessageController::class, 'index']);
+        $admin->get("/contact-messages/{$id}", [ContactMessageController::class, 'show']);
+        $admin->put("/contact-messages/{$id}", [ContactMessageController::class, 'update']);
+        $admin->delete("/contact-messages/{$id}", [ContactMessageController::class, 'delete']);
+        $admin->post("/contact-messages/{$id}/resend", [ContactMessageController::class, 'resend']);
 
         $admin->get('/system/migrations', [SystemController::class, 'migrations']);
         $admin->post('/system/migrate', [SystemController::class, 'migrate']);

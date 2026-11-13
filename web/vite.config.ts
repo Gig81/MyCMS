@@ -31,6 +31,8 @@ export default defineConfig(({ command }) => ({
     outDir,
     emptyOutDir: false,
     assetsDir: 'assets',
+    // Il chunk dell'admin (con TipTap) supera i 500 kB non compressi, ma si carica solo sotto /admin.
+    chunkSizeWarningLimit: 700,
   },
   server: {
     port: 5173,

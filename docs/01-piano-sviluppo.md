@@ -1,6 +1,6 @@
 # MyCms: specifiche e piano di sviluppo dell'MVP
 
-> Versione 0.7 · 2026-11-13 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti); la 0.6 quelli di F3 (limiti degli upload, varianti, URL delle immagini nei contenuti); la 0.7 quelli di F4 (shell, contatti, redirect della sottocartella)
+> Versione 0.8 · 2026-11-13 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti); la 0.6 quelli di F3 (limiti degli upload, varianti, URL delle immagini nei contenuti); la 0.7 quelli di F4 (shell, contatti, redirect della sottocartella); la 0.8 quelli di F5 (messaggi di contatto, transazioni ripetute in caso di deadlock)
 
 ## 1. Scopo e perimetro
 
@@ -268,9 +268,9 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | GET | `/api/admin/not-found` |
 | GET, PUT | `/api/admin/settings` (PUT parziale: solo le chiavi indicate) |
 | GET | `/api/admin/audit-log` |
-| GET | `/api/admin/contact-messages` |
+| GET | `/api/admin/contact-messages` (filtri `status` e `q`; senza `status` lo spam è escluso; `meta.new` = messaggi nuovi per il badge) |
 | GET, PUT, DELETE | `/api/admin/contact-messages/{id}` |
-| POST | `/api/admin/contact-messages/{id}/resend` |
+| POST | `/api/admin/contact-messages/{id}/resend` (409 `no-recipient` o `mail-failed`) |
 | GET | `/api/admin/system/migrations` |
 | POST | `/api/admin/system/migrate` |
 
@@ -352,7 +352,7 @@ Regole:
   - `display_errors=0`, `log_errors=1`, `error_log` su file in storage;
   - `expose_php=0`;
   - `session.use_strict_mode=1`, `session.cookie_httponly=1`.
-- **Database:** PDO con `ATTR_EMULATE_PREPARES=false`, `ERRMODE_EXCEPTION` e solo query parametrizzate. Utente DB con i soli privilegi DML + DDL sul proprio schema.
+- **Database:** PDO con `ATTR_EMULATE_PREPARES=false`, `ERRMODE_EXCEPTION` e solo query parametrizzate. Le transazioni annullate da MySQL per deadlock o timeout dei lock (richieste admin concorrenti, come i due upload in parallelo di M2) vengono ripetute fino a 3 volte. Utente DB con i soli privilegi DML + DDL sul proprio schema.
 - **Segreti:** solo in `.env`. `APP_KEY` (32 byte) per le firme.
 - **Dipendenze:** `composer audit` e `npm audit` in CI, Dependabot attivo.
 
@@ -444,6 +444,7 @@ MEDIA_PATH=          # default <public>/media
   - unit (dominio, sanitizer, generazione di slug e path);
   - integrazione su un DB MySQL reale ricreato dalle migrazioni (repository, API, permessi, CSRF, rate limit, upload).
 - **Test frontend:** componenti (editor, albero del menu, lightbox, coda di upload).
+- **Pannello (F5):** SPA nel chunk lazy `/admin` (TipTap compreso), stessa API. L'editor non inietta CSS inline (CSP); il separatore «Leggi tutto» esiste solo nell'editor e al salvataggio divide `intro_html` e `body_html`. Il setup `/setup` invia `POST /api/setup` senza token CSRF.
 - **Dati per gli E2E:** il seed crea anche l'utente registrato `socio` (password nota, solo sviluppo); la CI crea l'admin e carica il seed prima degli E2E.
 - **Lighthouse:** va misurato con i file copiati nel container (non con il bind mount, lento su Windows) e dietro un proxy HTTPS. In F4: 100 in tutte le categorie su home, articolo e album (mobile).
 - **E2E (Playwright):**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MyCms\Application\Contact;
 
+use MyCms\Application\Exception\ApiException;
 use MyCms\Application\Mail\Email;
 use MyCms\Application\Mail\Mailer;
 use MyCms\Application\Mail\MailException;
@@ -86,11 +87,37 @@ final readonly class ContactService
             return 'spam';
         }
 
+        $this->forward($id, $message);
+
+        return 'accepted';
+    }
+
+    /**
+     * Reinvio dell'email di un messaggio salvato (A16, per quelli con mail_sent=0).
+     *
+     * @throws ApiException 404 se il messaggio non esiste, 409 se manca il destinatario o l'invio fallisce
+     */
+    public function resend(int $id): void
+    {
+        $row = $this->db->fetch('SELECT name, email, subject, message FROM contact_messages WHERE id = ?', [$id])
+            ?? throw ApiException::notFound('Messaggio non trovato.');
+        $message = new ContactMessage((string) $row['name'], (string) $row['email'], (string) $row['subject'], (string) $row['message'], '', '');
+        if ($this->settings->string('contact.recipient_email') === '') {
+            throw ApiException::conflict('no-recipient', 'Imposta prima l\'email destinataria dei contatti.');
+        }
+        if (!$this->forward($id, $message)) {
+            throw ApiException::conflict('mail-failed', 'Invio dell\'email non riuscito: controlla la configurazione della posta.');
+        }
+    }
+
+    /** Inoltra il messaggio a contact.recipient_email; se riesce imposta mail_sent=1. */
+    private function forward(int $id, ContactMessage $message): bool
+    {
         $recipient = $this->settings->string('contact.recipient_email');
         if ($recipient === '') {
             $this->logger->warning('Contatti: contact.recipient_email non impostata, messaggio solo salvato', ['id' => $id]);
 
-            return 'accepted';
+            return false;
         }
         try {
             $this->mailer->send(new Email(
@@ -101,11 +128,13 @@ final readonly class ContactService
                 replyTo: $message->email,
             ));
             $this->db->execute('UPDATE contact_messages SET mail_sent = 1 WHERE id = ?', [$id]);
+
+            return true;
         } catch (MailException $e) {
             $this->logger->error('Contatti: invio dell\'email non riuscito', ['id' => $id, 'error' => $e->getMessage()]);
-        }
 
-        return 'accepted';
+            return false;
+        }
     }
 
     private function validToken(string $token): bool

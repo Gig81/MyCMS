@@ -110,6 +110,26 @@ export async function sendJson<T>(
   }
 }
 
+/** POST multipart/form-data (upload di un file per richiesta, M2) con token CSRF. */
+export async function uploadForm<T>(path: string, form: FormData, retry = true): Promise<T> {
+  const token = await ensureCsrfToken();
+  const response = await fetch(withBase(path), {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'X-CSRF-Token': token },
+    credentials: 'same-origin',
+    body: form,
+  });
+  try {
+    return await parse<T>(response);
+  } catch (error) {
+    if (retry && error instanceof ApiError && error.code === 'csrf') {
+      csrfToken = null;
+      return uploadForm<T>(path, form, false);
+    }
+    throw error;
+  }
+}
+
 /** Dopo login e logout il token cambia: si richiede di nuovo alla prossima scrittura. */
 export function resetCsrfToken(): void {
   csrfToken = null;
