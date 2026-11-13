@@ -19,7 +19,7 @@
 
 .input {
   width: 100%;
-  padding: 0.55rem 0.7rem;
+  padding: 0.6rem 0.8rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
   background: var(--color-bg);
@@ -65,9 +65,9 @@ textarea.input {
 
 .button {
   justify-self: start;
-  padding: 0.6rem 1.2rem;
+  padding: 0.65rem 1.35rem;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: 999px;
   background: var(--color-accent);
   color: var(--color-accent-contrast);
   font: inherit;
@@ -102,9 +102,29 @@ textarea.input {
 
 .search {
   display: flex;
-  gap: 0.25rem;
+  gap: 0.35rem;
 }
 
+/* Ricerca nell'header scuro. */
 .search .input {
   min-width: 0;
+  border-color: color-mix(in srgb, var(--color-header-text) 30%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-header-text) 10%, transparent);
+  color: var(--color-header-text);
+}
+
+.search .input::placeholder {
+  color: color-mix(in srgb, var(--color-header-text) 70%, transparent);
+}
+
+.search .input:focus-visible,
+.search .button:focus-visible {
+  outline-color: var(--color-header-text);
+}
+
+.search .button {
+  flex: none;
+  background: var(--color-header-text);
+  color: var(--color-header);
 }

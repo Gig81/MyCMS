@@ -1,6 +1,6 @@
 # MyCms: specifiche e piano di sviluppo dell'MVP
 
-> Versione 0.8 · 2026-11-13 · Stato: bozza da approvare. La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti); la 0.6 quelli di F3 (limiti degli upload, varianti, URL delle immagini nei contenuti); la 0.7 quelli di F4 (shell, contatti, redirect della sottocartella); la 0.8 quelli di F5 (messaggi di contatto, transazioni ripetute in caso di deadlock)
+> Versione 0.9 · 2026-11-13 · Stato: MVP completato (F0–F6). La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti); la 0.6 quelli di F3 (limiti degli upload, varianti, URL delle immagini nei contenuti); la 0.7 quelli di F4 (shell, contatti, redirect della sottocartella); la 0.8 quelli di F5 (messaggi di contatto, transazioni ripetute in caso di deadlock); la 0.9 quelli di F6 (contenuto del pacchetto, script di deploy, prova d'installazione da zero, cache HTTP, sito non ancora installato)
 
 ## 1. Scopo e perimetro
 
@@ -367,7 +367,7 @@ Regole:
   - asset con hash nel nome → `Cache-Control: public, max-age=31536000, immutable`;
   - media → 30 giorni;
   - senza `mod_headers` la cache dei file statici si imposta con `mod_expires` (presente, verificato), tramite `ExpiresByType`/`ExpiresDefault` negli `.htaccess` di `assets/` (1 anno) e `media/` (30 giorni); `immutable` non è ottenibile senza `mod_headers`;
-  - API pubbliche → `ETag` + `max-age=60`;
+  - API pubbliche → `ETag` debole + 304 su `If-None-Match`; `public, max-age=60` per gli ospiti, `private, max-age=60` con `Vary: Cookie` per gli utenti con sessione (`HttpCacheMiddleware`);
   - API admin → `no-store`.
 - **Cache applicativa** su file (`storage/cache`) per menu, categorie, impostazioni e blocchi, svuotata dopo ogni modifica admin ai contenuti (dopo il commit) e comunque dopo un giorno dalla manutenzione.
 - **Lighthouse** (mobile) ≥ 90 per Performance, Accessibilità, Best Practices e SEO su home, articolo e album.
@@ -466,20 +466,24 @@ MEDIA_PATH=          # default <public>/media
 
 ## 12. Build e deploy
 
-1. La CI, su tag `v*`, produce `mycms-<versione>.zip` con:
-   - `public/`: `index.php`, `.htaccess`, `.user.ini`, `assets/` della build Vite, `index.html`;
-   - `app/`: `src/`, `config/`, `migrations/`, `vendor/` installato con `--no-dev --optimize-autoloader`, `bin/`;
-   - `storage/`: vuoto, con `.htaccess` `Require all denied`.
+1. La CI, su tag `v*` (`.github/workflows/release.yml`, script `tools/package/build.sh`), produce `mycms-<versione>.zip` e il suo `.sha256`, con la cartella `mycms-<versione>/`:
+   - `public/`: `index.php`, `.htaccess`, `.user.ini`, `assets/` della build Vite, `index.html`, `favicon.svg`;
+   - `app/`: `src/`, `config/`, `migrations/`, `resources/`, `bin/`, `vendor/` installato con `--no-dev --optimize-autoloader --classmap-authoritative`, senza `composer.*`; `.htaccess` `Require all denied`;
+   - `storage/`: vuoto, con `.htaccess` `Require all denied`;
+   - `env.example`, `INSTALLAZIONE.md` (copia di `docs/03-installazione.md`), `VERSION`.
+   Prima di pubblicarlo, la CI lo installa da zero con `tools/staging/prova-installazione.sh`: hosting simulato (Apache + PHP con i default dell'hosting e OPcache spento), layout alternativo in sottocartella, DB e utente nuovi, HTTPS terminato da un proxy, primo admin dal form `/setup`, primi contenuti con un upload, smoke test, log senza errori. Lo stesso job gira a ogni push (`ci.yml`).
 2. **Layout sul server.** Sull'hosting attuale si usa il layout **alternativo**: la cartella superiore a `htdocs` non è scrivibile (verifica F0). Preferito, dove possibile:
    ```
    /home/<account>/<dominio>/mycms/        → app/ + storage/
    /home/<account>/<dominio>/htdocs/       → public/ + media/
    ```
    Alternativa se la cartella superiore non è scrivibile (caso attuale): tutto dentro la cartella di installazione (`htdocs/` o una sua sottocartella), con `app/` (che contiene `vendor/`), `storage/` e `.env` protetti da `.htaccess` (`Require all denied`) e un test E2E che verifica il 403 su quei percorsi. `index.php` trova `app/` accanto a sé.
-3. **Upload via SFTP o FTPS.** Con uno script `deploy` (lftp/rsync) oppure a mano. `.env` e `media/` non vengono mai sovrascritti.
+3. **Upload via SFTP o FTPS.** Con `tools/deploy/deploy.sh` (lftp) oppure a mano. Lo script carica prima `app/` (sostituita per intero), poi i nuovi `assets/` accanto ai vecchi, poi `index.php`/`index.html`/`.htaccess`, e solo alla fine elimina gli `assets/` della versione precedente. `.env`, `media/` e il contenuto di `storage/` non vengono mai toccati.
+   Finché il DB è vuoto (prima del setup) la shell serve `/setup` senza leggere il database e rimanda ogni altra pagina lì con un 302.
 4. Dopo l'upload: `POST /api/admin/system/migrate` (oppure la CLI in locale puntata al DB remoto, se raggiungibile).
 5. **Rollback:** si ricarica lo zip della versione precedente. Le migrazioni devono essere **solo additive** all'interno della stessa major.
-6. **Smoke test post-deploy** (script Playwright parametrizzato su `APP_URL`): home, articolo, album, login, 404, redirect, header di sicurezza.
+6. **Smoke test post-deploy** (`e2e/smoke`, `SMOKE_URL=<APP_URL> npm run smoke`, solo letture): home, articolo e album trovati con le API pubbliche, login del sito e del pannello, 404, header di sicurezza (HSTS in HTTPS, niente `X-Powered-By`), 403/404 su `app/`, `storage/`, `.env` e gli altri file non pubblici, sitemap, robots, redirect facoltativo (`SMOKE_REDIRECT_FROM`).
+7. **Documentazione:** installazione e aggiornamento in [03-installazione.md](03-installazione.md), operatività in [04-operativita.md](04-operativita.md), verifica dei requisiti di sicurezza in [05-checklist-sicurezza.md](05-checklist-sicurezza.md).
 
 ## 13. Fasi di sviluppo
 

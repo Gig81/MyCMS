@@ -96,6 +96,22 @@ final class SetupTest extends IntegrationTestCase
         self::assertSame(1, (int) $this->db()->fetchValue("SELECT COUNT(*) FROM users WHERE role = 'admin'"));
     }
 
+    #[Test]
+    public function suUnDatabaseVuotoLaPaginaDiSetupFunzionaEIlRestoCiRimanda(): void
+    {
+        $this->withConfig(['SETUP_TOKEN' => self::TOKEN]);
+        $this->dropAllTables();
+
+        $setup = $this->request('GET', '/setup')->assertStatus(200);
+        self::assertStringContainsString('Configurazione iniziale', (string) $setup->response->getBody());
+        self::assertStringContainsString('"app":"setup"', (string) $setup->response->getBody());
+
+        foreach (['/', '/admin', '/una-pagina'] as $path) {
+            $response = $this->request('GET', $path)->assertStatus(302);
+            self::assertSame('/setup', $response->header('Location'));
+        }
+    }
+
     private function dropAllTables(): void
     {
         $pdo = $this->db()->pdo();

@@ -8,6 +8,7 @@ use MyCms\Http\BasePath;
 use MyCms\Http\Error\ProblemErrorHandler;
 use MyCms\Http\Middleware\AuthenticationMiddleware;
 use MyCms\Http\Middleware\CsrfMiddleware;
+use MyCms\Http\Middleware\HttpCacheMiddleware;
 use MyCms\Http\Middleware\MaintenanceMiddleware;
 use MyCms\Http\Middleware\SecurityHeadersMiddleware;
 use MyCms\Http\Middleware\TrustedProxyMiddleware;
@@ -25,7 +26,7 @@ use Slim\Middleware\ErrorMiddleware;
  *   errori (rete di sicurezza) → trusted proxy → header di sicurezza (deve vedere lo schema HTTPS
  *   rilevato dal proxy, per HSTS) → manutenzione → sessione →
  *   errori (problem+json, così la sessione viene salvata anche sulle risposte di errore) →
- *   autenticazione → routing → CSRF → parsing del corpo → rotta.
+ *   autenticazione → cache HTTP (ETag, 304) → routing → CSRF → parsing del corpo → rotta.
  */
 final class Kernel
 {
@@ -45,6 +46,8 @@ final class Kernel
         $app->addBodyParsingMiddleware();
         $app->add(CsrfMiddleware::class);
         $app->addRoutingMiddleware();
+        // Dopo l'autenticazione: la cache delle API pubbliche dipende dall'utente.
+        $app->add(HttpCacheMiddleware::class);
         $app->add(AuthenticationMiddleware::class);
         $app->add(self::errorMiddleware($app, $config));
         $app->add(SessionMiddleware::class);

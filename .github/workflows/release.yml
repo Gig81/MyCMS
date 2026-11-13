@@ -1,0 +1,49 @@
+name: Release
+
+# Sui tag v* (es. v1.0.0): build del frontend, pacchetto di deploy, prova d'installazione da zero e
+# pubblicazione dello zip (con il suo .sha256) tra le release del repository (§12).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Pacchetto ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build del frontend
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: gd, intl, pdo_mysql, zip, exif, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Pacchetto di deploy
+        run: bash tools/package/build.sh "${GITHUB_REF_NAME}"
+      - name: Installazione da zero del pacchetto
+        run: |
+          cp .env.example .env
+          docker build -q -t mycms-php docker/php
+          docker compose up -d --wait mysql mailpit
+          bash tools/staging/prova-installazione.sh "build/mycms-${GITHUB_REF_NAME#v}.zip"
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "${GITHUB_REF_NAME}" \
+            "build/mycms-${version}.zip" "build/mycms-${version}.zip.sha256" \
+            --title "MyCms ${version}" --generate-notes --verify-tag

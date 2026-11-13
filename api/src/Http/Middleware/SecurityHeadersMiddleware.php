@@ -34,7 +34,9 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         $response = $response
             ->withHeader('X-Content-Type-Options', 'nosniff')
             ->withHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-            ->withHeader('X-Frame-Options', 'DENY');
+            ->withHeader('X-Frame-Options', 'DENY')
+            ->withHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()')
+            ->withHeader('Cross-Origin-Opener-Policy', 'same-origin');
         if (!$response->hasHeader('Content-Security-Policy')) {
             $response = $response->withHeader('Content-Security-Policy', $isApi ? self::API_CSP : self::HTML_CSP);
         }

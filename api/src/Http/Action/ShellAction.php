@@ -11,10 +11,12 @@ use MyCms\Domain\User\User;
 use MyCms\Http\Attr;
 use MyCms\Http\BasePath;
 use MyCms\Http\PublicPath;
+use MyCms\Infrastructure\Database\Migrator;
 use MyCms\Seo\NoscriptContent;
 use MyCms\Seo\PathResolver;
 use MyCms\Seo\Resolution;
 use MyCms\Seo\ShellDocument;
+use PDOException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Slim\Exception\HttpNotFoundException;
@@ -28,7 +30,9 @@ use Slim\Exception\HttpNotFoundException;
  * - contenuto → 200 con title, meta, canonical, Open Graph, <noscript> e stato iniziale;
  * - non trovato → 404, contenuto riservato a un ospite → 401, pagina rimossa → 410, sempre con la shell
  *   (la SPA mostra la pagina di errore o il form di login);
- * - /admin e /setup → shell senza risoluzione, noindex.
+ * - /admin e /setup → shell senza risoluzione, noindex;
+ * - database ancora vuoto (prima installazione) → /setup funziona senza leggere il DB, ogni altra
+ *   pagina rimanda lì con un 302.
  *
  * Stato iniziale (`<script id="__INITIAL__">`): { path, status, site, page } dove page è
  * { type, data, meta } oppure { problem }.
@@ -44,6 +48,7 @@ final readonly class ShellAction
         private Config $config,
         private PublicPath $publicPath,
         private BasePath $basePath,
+        private Migrator $migrator,
     ) {}
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -61,7 +66,15 @@ final readonly class ShellAction
 
         $user = $request->getAttribute(Attr::USER);
         $user = $user instanceof User ? $user : null;
-        $site = $this->site->payload($user);
+        try {
+            $site = $this->site->payload($user);
+        } catch (PDOException $e) {
+            if ($this->migrator->isInstalled()) {
+                throw $e;
+            }
+
+            return $this->notInstalled($request, $response, $path);
+        }
         $siteName = (string) ($site['settings']['title'] ?? 'MyCms');
 
         if ($path === '/admin' || str_starts_with($path, '/admin/') || $path === '/setup') {
@@ -123,12 +136,36 @@ final readonly class ShellAction
         ], (new NoscriptContent($this->basePath->value))->render($site, $resolution->type, $resolution->data, $meta['title'] !== '' ? $meta['title'] : $siteName), $user);
     }
 
+    /** Prima installazione: niente tabelle, quindi niente impostazioni, menu o sessioni da leggere. */
+    private function notInstalled(ServerRequestInterface $request, ResponseInterface $response, string $path): ResponseInterface
+    {
+        if ($path !== '/setup') {
+            return $response->withStatus(302)
+                ->withHeader('Location', $this->basePath->value . '/setup')
+                ->withHeader('Cache-Control', 'no-store');
+        }
+        $site = [
+            'settings' => [
+                'title' => 'MyCms', 'tagline' => '', 'footer_html' => '', 'default_description' => '',
+                'home_slides' => [], 'social_links' => [],
+            ],
+            'menu' => [],
+            'blocks' => [],
+            'user' => null,
+        ];
+
+        return $this->shell($response, 200, $path, $site, ['type' => 'app', 'app' => 'setup'], [
+            'title' => 'Configurazione iniziale · MyCms', 'description' => '', 'canonical' => null, 'robots' => 'noindex',
+            'image' => null, 'type' => 'website', 'siteName' => 'MyCms',
+        ], '', null, false);
+    }
+
     /**
      * @param array<string, mixed> $site
      * @param array<string, mixed> $page
      * @param array{title: string, description: string, canonical: ?string, robots: string, image: ?string, type: string, siteName: string} $meta
      */
-    private function shell(ResponseInterface $response, int $status, string $path, array $site, array $page, array $meta, string $noscript, ?User $user): ResponseInterface
+    private function shell(ResponseInterface $response, int $status, string $path, array $site, array $page, array $meta, string $noscript, ?User $user, bool $installed = true): ResponseInterface
     {
         $html = ShellDocument::render($this->template(), $this->basePath->value, $meta, $noscript, [
             'path' => $path,
@@ -141,7 +178,7 @@ final readonly class ShellAction
             ->withStatus($status)
             ->withHeader('Content-Type', 'text/html; charset=utf-8')
             ->withHeader('Cache-Control', $user === null ? 'no-cache' : 'private, no-cache')
-            ->withHeader('Content-Security-Policy', $this->contentSecurityPolicy());
+            ->withHeader('Content-Security-Policy', $this->contentSecurityPolicy($installed));
         if ($meta['robots'] === 'noindex') {
             $response = $response->withHeader('X-Robots-Tag', 'noindex');
         }
@@ -150,12 +187,14 @@ final readonly class ShellAction
     }
 
     /** CSP della shell (§9.1): iframe e immagini esterne solo dalle allowlist delle impostazioni. */
-    private function contentSecurityPolicy(): string
+    private function contentSecurityPolicy(bool $withAllowlists = true): string
     {
         $https = static fn(array $hosts): string => implode('', array_map(static fn(string $h): string => ' https://' . $h, $hosts));
+        $images = $withAllowlists ? $this->settings->stringList('content.image_hosts') : [];
+        $frames = $withAllowlists ? $this->settings->stringList('content.iframe_hosts') : [];
 
-        return "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" . $https($this->settings->stringList('content.image_hosts'))
-            . "; frame-src 'self'" . $https($this->settings->stringList('content.iframe_hosts'))
+        return "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" . $https($images)
+            . "; frame-src 'self'" . $https($frames)
             . "; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
     }
 

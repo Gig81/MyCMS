@@ -1,14 +1,15 @@
 .slideshow {
-  margin-bottom: 2rem;
+  margin-bottom: 2.5rem;
 }
 
 .viewport {
   position: relative;
   aspect-ratio: 3 / 2;
-  max-height: 32rem;
+  max-height: 34rem;
   width: 100%;
   overflow: hidden;
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow);
   background: var(--color-surface);
 }
 
@@ -39,11 +40,12 @@
   bottom: 0;
   left: 0;
   margin: 0;
-  padding: 2rem 1rem 0.75rem;
-  background: linear-gradient(transparent, rgb(0 0 0 / 70%));
+  padding: 3rem 1.5rem 1.25rem;
+  background: linear-gradient(transparent, rgb(0 0 0 / 75%));
   color: #fff;
-  font-size: 1.15rem;
-  font-weight: 600;
+  font-size: clamp(1.1rem, 0.9rem + 1vw, 1.6rem);
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
 
 .caption a {
@@ -63,8 +65,8 @@
   min-height: 2.5rem;
   padding: 0 0.75rem;
   border: 1px solid var(--color-border);
-  border-radius: var(--radius);
-  background: var(--color-bg);
+  border-radius: 999px;
+  background: var(--color-raised);
   color: var(--color-text);
   font: inherit;
   cursor: pointer;

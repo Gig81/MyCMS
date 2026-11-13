@@ -30,6 +30,9 @@ final class OpenApiContract
             return;
         }
         $status = $response->getStatusCode();
+        if ($status === 304) {
+            return; // rivalidazione con ETag (HttpCacheMiddleware): vale per ogni GET, senza corpo
+        }
         if ($status >= 400) {
             self::assertProblem($method, $path, $response);
 

@@ -9,7 +9,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Stato del progetto
 
-**F0–F5 completate**: ambiente Docker, CI, linter, pagina React provvisoria; nucleo backend (schema v1, sessioni su DB, CSRF, login con rate limit, reset password, setup del primo admin, gestione utenti, migrazioni via CLI e API); contenuti (categorie, articoli, tag, menu, blocchi, impostazioni, redirect, registro dei 404, `/api/resolve`, ricerca, sanitizer, audit log, seed); media library e album; sito pubblico React (P1–P18), shell server-side, contatti, sitemap e robots; pannello di amministrazione (A1–A17) e pagina di setup. Resta F6 (grafica definitiva, cache, pacchetto di deploy, documentazione di installazione). La fonte di verità è [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md) (modello dati §5, requisiti P*/A*/M*/S* §6, API §7, URL §8, requisiti non funzionali §9). Le fasi vanno eseguite in ordine F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6 (§13). Se un'implementazione cambia il comportamento specificato, va aggiornato anche il documento.
+**F0–F6 completate** (MVP): ambiente Docker, CI, linter, pagina React provvisoria; nucleo backend (schema v1, sessioni su DB, CSRF, login con rate limit, reset password, setup del primo admin, gestione utenti, migrazioni via CLI e API); contenuti (categorie, articoli, tag, menu, blocchi, impostazioni, redirect, registro dei 404, `/api/resolve`, ricerca, sanitizer, audit log, seed); media library e album; sito pubblico React (P1–P18), shell server-side, contatti, sitemap e robots; pannello di amministrazione (A1–A17) e pagina di setup; grafica definitiva (token in `shared/global.css`, font Inter self-hosted), cache HTTP (`HttpCacheMiddleware`: ETag/304), pacchetto di deploy, smoke test, prova d'installazione da zero, documentazione di installazione (docs/03), operatività (docs/04) e checklist di sicurezza (docs/05). La fonte di verità è [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md) (modello dati §5, requisiti P*/A*/M*/S* §6, API §7, URL §8, requisiti non funzionali §9). Le fasi vanno eseguite in ordine F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6 (§13). Se un'implementazione cambia il comportamento specificato, va aggiornato anche il documento.
 
 ## Comandi
 
@@ -31,7 +31,15 @@ npm run lint | npm run typecheck | npm test          # ESLint/Prettier, tsc stri
 npx vitest run percorso/del/file.test.tsx            # singolo test
 npm run build                                        # scrive index.html + assets/ in api/public/
 npm run api:types                                    # rigenera src/shared/api-types.ts da api/openapi.yaml
+
+# rilascio (dalla radice; la build di web/ deve essere già in api/public)
+docker compose exec -w /var/www/html php bash tools/package/build.sh 1.0.0   # → build/mycms-1.0.0.zip (+ .sha256)
+tools/staging/prova-installazione.sh [zip] [--pulisci]   # installa lo zip da zero (layout A, sottocartella, HTTPS) + smoke
+SMOKE_URL=https://... npm run smoke                      # in e2e/: smoke test non distruttivo post-deploy
+tools/deploy/deploy.sh build/mycms-1.0.0.zip             # lftp, variabili DEPLOY_URL/DEPLOY_PATH/DEPLOY_APP_PATH
 ```
+
+La CI (`ci.yml`) esegue anche il job della prova d'installazione; `release.yml` sui tag `v*` pubblica lo zip dopo la stessa prova. La prova d'installazione gira su un DB **vuoto**: è l'unico test che copre il percorso "prima del setup" (la shell su `/setup` non può leggere settings né sessioni).
 
 - In sviluppo si naviga su Vite (`:5173`), che inoltra `/api` a PHP con gli header `X-Forwarded-*`; perciò in `.env` `TRUSTED_PROXIES` include la rete Docker `172.16.0.0/12`.
 - `.env` sta nella cartella **sopra** la root dell'app: la radice del repo in sviluppo, `mycms/` in produzione. `api/public/index.php` cerca la root dell'app tra i layout di §12.

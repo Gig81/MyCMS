@@ -1,16 +1,27 @@
+# MyCms: front controller e regole di sicurezza e cache (§3, §8, §9). Sull'hosting manca mod_headers:
+# gli header delle risposte dinamiche li imposta PHP, la cache dei file statici mod_expires.
 Options -Indexes -MultiViews
 DirectoryIndex index.php
 # Senza DirectorySlash Apache reindirizzerebbe "/cartella" a "http://.../cartella/" con lo schema che
 # vede lui (http dietro il proxy HTTPS): lo slash finale lo aggiunge index.php con una Location relativa (§8).
 DirectorySlash Off
 
+# Layout alternativo (§12): app/, storage/ e .env stanno accanto a index.php. Ognuna di queste cartelle
+# ha il suo .htaccess "Require all denied"; questa regola è una seconda protezione.
 <IfModule mod_rewrite.c>
     RewriteEngine On
     # Con DirectorySlash Off le regole devono valere anche per la cartella senza slash finale.
     RewriteOptions AllowNoSlash
 
-    # File e cartelle nascosti (.env, .git, ...) mai serviti, tranne .well-known
+    # File e cartelle nascosti (.env, .git, .htaccess, .user.ini...) mai serviti, tranne .well-known
     RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+    # Codice, dati e file di servizio dell'applicazione mai serviti
+    RewriteRule ^(app|storage)(/|$) - [F,L]
+    RewriteRule (^|/)(composer\.(json|lock)|.*\.(sql|log|md|zip|bak|dist|neon))$ - [F,L]
+
+    # index.html è il modello della shell: si passa sempre da index.php (meta, stato iniziale, status)
+    RewriteRule ^index\.html$ index.php [L]
 
     # File esistenti (assets/, media/, favicon...) serviti direttamente da Apache
     RewriteCond %{REQUEST_FILENAME} -f
@@ -18,4 +29,13 @@ DirectorySlash Off
 
     # Tutto il resto passa dal front controller
     RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+# Cache dei file statici (§9.2): gli asset di Vite hanno l'hash nel nome e non cambiano mai.
+<IfModule mod_expires.c>
+    ExpiresActive On
+    <If "%{REQUEST_URI} =~ m#/assets/#">
+        ExpiresDefault "access plus 1 year"
+    </If>
+    ExpiresByType image/svg+xml "access plus 7 days"
 </IfModule>

@@ -1,6 +1,12 @@
 .homeTitle {
-  margin: 0;
-  font-size: 1.8rem;
+  margin: 0 0 0.25rem;
+  font-size: clamp(1.6rem, 1.3rem + 1.2vw, 2.2rem);
+}
+
+.lead {
+  max-width: var(--reading-width);
+  color: var(--color-muted);
+  font-size: 1.15rem;
 }
 
 .section {
@@ -18,16 +24,22 @@
 
 .children a {
   display: inline-block;
-  padding: 0.25rem 0.75rem;
+  padding: 0.3rem 0.9rem;
   border: 1px solid var(--color-border);
   border-radius: 999px;
+  background: var(--color-raised);
+  font-weight: 600;
   text-decoration: none;
+}
+
+.children a:hover {
+  border-color: var(--color-accent);
 }
 
 .albumGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
-  gap: 1.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  gap: 1.75rem;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -54,8 +66,17 @@
   width: 100%;
   aspect-ratio: 3 / 2;
   object-fit: cover;
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
   background: var(--color-surface);
+  box-shadow: var(--shadow-small);
+  transition:
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.albumLink:hover .cover {
+  box-shadow: var(--shadow);
+  transform: translateY(-2px);
 }
 
 .albumTitle {
@@ -65,8 +86,8 @@
 
 .photoGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
-  gap: 0.5rem;
+  grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+  gap: 0.6rem;
   margin: 1.5rem 0 0;
   padding: 0;
   list-style: none;
@@ -77,7 +98,7 @@
   width: 100%;
   padding: 0;
   border: 0;
-  border-radius: var(--radius);
+  border-radius: var(--radius-large);
   background: var(--color-surface);
   cursor: zoom-in;
   overflow: hidden;

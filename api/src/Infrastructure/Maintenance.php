@@ -12,6 +12,7 @@ use MyCms\Infrastructure\Persistence\Dates;
 use MyCms\Infrastructure\Persistence\LoginAttemptRepository;
 use MyCms\Infrastructure\Persistence\PasswordResetRepository;
 use MyCms\Infrastructure\Persistence\SessionRepository;
+use PDOException;
 use Psr\Log\LoggerInterface;
 use Throwable;
 
@@ -59,6 +60,15 @@ final readonly class Maintenance
             }
             touch($marker, $this->clock->now()->getTimestamp());
             $this->run();
+        } catch (PDOException $e) {
+            // 42S02 = tabella inesistente: DB non ancora installato (prima del setup). Nessun errore nel
+            // log e marcatore rimosso, così la manutenzione riparte alla prima richiesta dopo il setup.
+            if ($e->getCode() === '42S02') {
+                @unlink($marker);
+
+                return;
+            }
+            $this->logger->error('Manutenzione non riuscita: ' . $e->getMessage(), ['exception' => $e]);
         } catch (Throwable $e) {
             $this->logger->error('Manutenzione non riuscita: ' . $e->getMessage(), ['exception' => $e]);
         } finally {

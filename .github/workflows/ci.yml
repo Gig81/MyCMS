@@ -129,6 +129,36 @@ jobs:
           path: e2e/playwright-report/
           retention-days: 7
 
+  installazione:
+    name: Pacchetto e installazione da zero
+    needs: [web]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: api/public
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: gd, intl, pdo_mysql, zip, exif, sodium
+          coverage: none
+          tools: composer:v2
+      - name: Pacchetto di deploy
+        run: bash tools/package/build.sh "ci-${GITHUB_SHA::7}"
+      - name: Installazione da zero in un hosting simulato (HTTPS, sottocartella, /setup, smoke test)
+        run: |
+          cp .env.example .env
+          docker build -q -t mycms-php docker/php
+          docker compose up -d --wait mysql mailpit
+          bash tools/staging/prova-installazione.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacchetto
+          path: build/mycms-*.zip*
+          retention-days: 7
+
   audit:
     name: Audit delle dipendenze
     runs-on: ubuntu-latest

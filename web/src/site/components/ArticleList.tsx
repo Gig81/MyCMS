@@ -61,8 +61,9 @@ export function ArticleBlogList({ articles }: { articles: (Summary & { excerpt?:
           )}
           {article.excerpt === undefined && article.has_more && (
             <p>
-              <AppLink url={article.url}>
+              <AppLink url={article.url} className={styles.more}>
                 Leggi tutto<span className="visually-hidden">: {article.title}</span>
+                <span aria-hidden="true">→</span>
               </AppLink>
             </p>
           )}

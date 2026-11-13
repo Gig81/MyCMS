@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { basePath } from './shared/basePath';
 import { readInitialState } from './shared/initialState';
 import SiteApp from './site/SiteApp';
+import '@fontsource-variable/inter';
 import './shared/global.css';
 
 // Pannello di amministrazione e setup in un chunk separato (§9.2), caricato solo sotto /admin e /setup.

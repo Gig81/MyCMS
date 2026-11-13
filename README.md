@@ -2,7 +2,7 @@
 
 CMS per un sito personale di contenuti: applicazione React (sito pubblico + pannello di amministrazione), backend PHP solo API e database MySQL.
 
-> **Stato:** fasi F0–F5 completate: backend, media, sito pubblico e pannello di amministrazione (`/admin`). Resta F6 (grafica definitiva e pacchetto di deploy). Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
+> **Stato:** MVP completo (fasi F0–F6): backend, media, sito pubblico, pannello di amministrazione (`/admin`), grafica definitiva, pacchetto di deploy con prova d'installazione automatica. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
 
 ## Funzionalità dell'MVP
 
@@ -35,6 +35,7 @@ web/        applicazione React (site/, admin/, shared/)
 e2e/        test end-to-end Playwright
 docker/     ambiente di sviluppo
 docs/       specifiche e documentazione
+tools/      pacchetto (package/), deploy via SFTP (deploy/), prova d'installazione (staging/)
 ```
 
 ## Sviluppo locale
@@ -102,7 +103,18 @@ Prima del primo deploy si esegue lo script di verifica dei vincoli di produzione
 
 ## Deploy
 
-La CI, a ogni tag `v*`, produce un pacchetto `mycms-<versione>.zip` pronto per l'upload via SFTP/FTPS su un hosting condiviso Apache + PHP. Dettagli in [docs/01-piano-sviluppo.md §12](docs/01-piano-sviluppo.md).
+La CI, a ogni tag `v*`, produce un pacchetto `mycms-<versione>.zip` pronto per l'upload via SFTP/FTPS su un hosting condiviso Apache + PHP, dopo averlo installato da zero in un hosting simulato. Documentazione:
+
+- [docs/03-installazione.md](docs/03-installazione.md): installazione, aggiornamento, smoke test (inclusa nello zip come `INSTALLAZIONE.md`);
+- [docs/04-operativita.md](docs/04-operativita.md): backup, log, manutenzione, cache, controlli periodici;
+- [docs/05-checklist-sicurezza.md](docs/05-checklist-sicurezza.md): requisiti di sicurezza e come sono verificati.
+
+```bash
+# In locale: pacchetto, prova d'installazione da zero (Docker), deploy con lftp
+docker compose exec -w /var/www/html php bash tools/package/build.sh 1.0.0   # dopo npm run build in web/
+tools/staging/prova-installazione.sh build/mycms-1.0.0.zip
+DEPLOY_URL=sftp://utente@host DEPLOY_PATH=/htdocs/cartella/cms tools/deploy/deploy.sh build/mycms-1.0.0.zip
+```
 
 ## Sicurezza
 
