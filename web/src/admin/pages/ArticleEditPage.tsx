@@ -3,6 +3,8 @@ import { useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { sendJson, type Schemas } from '../../shared/api';
 import { withBase } from '../../shared/basePath';
+import { cx } from '../../shared/cx';
+import { trackHeight } from '../../shared/trackHeight';
 import styles from '../admin.module.css';
 import { joinReadMore, splitReadMore } from '../components/editorNodes';
 import { RichEditor } from '../components/RichEditor';
@@ -61,6 +63,9 @@ const EMPTY: FormState = {
   meta_description: '',
   tags: [],
 };
+
+/** I pulsanti restano in fondo alla finestra: l'altezza serve a scroll-padding (admin.module.css). */
+const trackActionsHeight = trackHeight('--admin-actions-height');
 
 function ArticleForm({
   article,
@@ -216,7 +221,7 @@ function ArticleForm({
         rows={2}
         error={errors.meta_description}
       />
-      <div className={styles.actions}>
+      <div className={cx(styles.actions, styles.formActions)} ref={trackActionsHeight}>
         <Button type="submit" variant="primary" disabled={saving}>
           {saving ? 'Salvataggio…' : 'Salva'}
         </Button>

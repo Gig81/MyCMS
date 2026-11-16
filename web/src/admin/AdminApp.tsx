@@ -4,6 +4,7 @@ import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router';
 import { ApiError, getJson, resetCsrfToken, sendJson, type Schemas } from '../shared/api';
 import { basePath } from '../shared/basePath';
 import { cx } from '../shared/cx';
+import { trackHeight } from '../shared/trackHeight';
 import styles from './admin.module.css';
 import { TextInput } from './fields';
 import { AlbumEditPage, AlbumsPage } from './pages/AlbumsPage';
@@ -167,6 +168,8 @@ const NAV: { to: string; label: string }[] = [
   { to: '/admin/sistema', label: 'Sistema' },
 ];
 
+const trackTopbarHeight = trackHeight('--admin-topbar-height');
+
 function AdminShell({ user }: { user: CurrentUser }) {
   const client = useQueryClient();
   const messages = useQuery({
@@ -208,7 +211,7 @@ function AdminShell({ user }: { user: CurrentUser }) {
         </ul>
       </nav>
       <div className={styles.main}>
-        <div className={styles.topbar}>
+        <div className={styles.topbar} ref={trackTopbarHeight}>
           <span>{user.display_name}</span>
           <a href={`${basePath()}/`}>Vai al sito</a>
           <Button variant="link" onClick={() => void logout()}>

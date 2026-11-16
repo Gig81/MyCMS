@@ -91,6 +91,51 @@
   color: var(--color-muted);
 }
 
+/* Barre sempre visibili, come header e footer del sito (P1), da tablet in su: la sidebar resta ferma
+   (con uno scorrimento proprio se il menu non ci sta), la barra in alto e i pulsanti dei form lunghi
+   (.formActions) restano agganciati; la toolbar dell'editor si ferma sotto la barra in alto (.editorToolbar).
+   Scorre solo la finestra, con un'unica barra. --admin-topbar-height e --admin-actions-height sono
+   misurate con trackHeight (shared/trackHeight.ts). */
+@media (min-width: 56rem) {
+  .sidebar {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    height: 100dvh;
+    overflow-y: auto;
+  }
+
+  .main {
+    padding-top: 0;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20; /* sopra la toolbar dell'editor (5), sotto le finestre modali (100) */
+    margin-inline: -2rem;
+    padding: 0.75rem 2rem;
+    border-bottom: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  .formActions {
+    position: sticky;
+    bottom: 0;
+    z-index: 20;
+    padding-block: 0.75rem;
+    border-top: 1px solid var(--color-border);
+    background: var(--color-bg);
+  }
+
+  /* Le ancore e il focus non finiscono sotto le barre fisse. */
+  :global(html) {
+    scroll-padding-top: calc(var(--admin-topbar-height, 0px) + 1rem);
+    scroll-padding-bottom: calc(var(--admin-actions-height, 0px) + 1rem);
+  }
+}
+
 .pageHeader {
   display: flex;
   flex-wrap: wrap;
@@ -412,6 +457,18 @@
   padding: 0.4rem;
   border-bottom: 1px solid var(--color-border);
   background: var(--color-surface);
+}
+
+/* Da 56rem la barra in alto è fissa (vedi .topbar): la toolbar si ferma sotto di essa. Non nelle
+   finestre modali (blocchi, categorie), che scorrono per conto proprio e non hanno la barra sopra. */
+@media (min-width: 56rem) {
+  .main .editorToolbar {
+    top: var(--admin-topbar-height, 0px);
+  }
+
+  .modal .editorToolbar {
+    top: 0;
+  }
 }
 
 .editorToolbar button[aria-pressed='true'] {

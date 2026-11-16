@@ -1,5 +1,6 @@
 import { useState, type SubmitEvent, type ReactNode } from 'react';
 import { cx } from '../../shared/cx';
+import { trackHeight } from '../../shared/trackHeight';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useSite } from '../data';
 import { Blocks, SocialLinks } from './Blocks';
@@ -7,28 +8,6 @@ import formStyles from './Forms.module.css';
 import styles from './Layout.module.css';
 import { Nav } from './Nav';
 import { RichHtml } from './RichHtml';
-
-/**
- * Ref di header e footer fissi: ne pubblica l'altezza in una variabile CSS sulla radice del documento,
- * usata da `scroll-padding-*` perché ancore e focus non finiscano sotto di loro. L'altezza cambia con
- * tagline, menu, contenuto del footer e larghezza della finestra: si osserva con ResizeObserver.
- */
-function trackHeight(variable: string) {
-  return (element: HTMLElement | null): (() => void) | undefined => {
-    if (element === null || typeof ResizeObserver === 'undefined') {
-      return undefined;
-    }
-    const root = document.documentElement;
-    const observer = new ResizeObserver(() => {
-      root.style.setProperty(variable, `${String(element.offsetHeight)}px`);
-    });
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty(variable);
-    };
-  };
-}
 
 const trackHeaderHeight = trackHeight('--header-height');
 const trackFooterHeight = trackHeight('--footer-height');
