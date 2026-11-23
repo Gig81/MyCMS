@@ -129,6 +129,9 @@
 .body {
   flex: 1;
   display: grid;
+  /* Senza colonna esplicita la traccia implicita è "auto" e si allarga al min-content del contenuto
+     (es. una tabella larga): tutta la pagina diventerebbe più larga dello schermo. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 3rem;
   padding-block: 2.5rem 4rem;
 }
