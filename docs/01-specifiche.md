@@ -1,6 +1,14 @@
-# MyCms: specifiche e piano di sviluppo dell'MVP
+# MyCms: specifiche tecniche
 
-> Versione 0.9 · 2026-11-13 · Stato: MVP completato (F0–F6). La 0.3 recepisce gli esiti della verifica dell'hosting ([02-verifica-hosting.md](02-verifica-hosting.md)) e l'installazione in sottocartella; la 0.4 i dettagli emersi in F1 (sessioni, setup, endpoint di autenticazione); la 0.5 quelli di F2 (forme degli URL, risposte di `/api/resolve`, cestino degli articoli, cache dei contenuti); la 0.6 quelli di F3 (limiti degli upload, varianti, URL delle immagini nei contenuti); la 0.7 quelli di F4 (shell, contatti, redirect della sottocartella); la 0.8 quelli di F5 (messaggi di contatto, transazioni ripetute in caso di deadlock); la 0.9 quelli di F6 (contenuto del pacchetto, script di deploy, prova d'installazione da zero, cache HTTP, sito non ancora installato)
+Riferimento tecnico di MyCms: vincoli dell'hosting, architettura, modello dati, requisiti, API, URL e
+requisiti non funzionali. Il codice cita questo documento per sezione (`§9.1`) e per ID dei requisiti
+(`P4`, `A11`, `M2`, `S2`): se un'implementazione cambia il comportamento descritto, va aggiornato anche
+il documento, mantenendo numerazione e ID.
+
+Altri documenti: verifica dell'hosting in [02-verifica-hosting.md](02-verifica-hosting.md),
+installazione e aggiornamento in [03-installazione.md](03-installazione.md), operatività in
+[04-operativita.md](04-operativita.md), checklist di sicurezza in
+[05-checklist-sicurezza.md](05-checklist-sicurezza.md).
 
 ## 1. Scopo e perimetro
 
@@ -9,7 +17,7 @@ MyCms è un CMS per un sito personale di contenuti. È composto da:
 - un backend PHP che espone solo API;
 - un database MySQL.
 
-L'MVP comprende:
+Funzionalità:
 - articoli organizzati in categorie ad albero, con tag;
 - menu di navigazione ad albero con voci di tipo diverso;
 - album fotografici con lightbox;
@@ -22,7 +30,7 @@ L'MVP comprende:
 - SEO di base (meta tag lato server, sitemap, canonical);
 - pannello di amministrazione per tutto quanto sopra.
 
-Fuori perimetro: vedi §14.
+Sviluppi possibili non ancora previsti: §13.
 
 ## 2. Stack tecnologico
 
@@ -38,19 +46,21 @@ Fuori perimetro: vedi §14.
 
 ## 3. Ambiente di produzione (vincoli)
 
+Valori verificati sull'hosting reale con lo script di [02-verifica-hosting.md](02-verifica-hosting.md).
+
 | Elemento | Valore | Conseguenza per MyCms |
 |---|---|---|
-| Server | Hosting condiviso, Debian 12, **Apache** | Routing tramite `.htaccess`: **verificato in F0**, `mod_rewrite` e `Require all denied` funzionano. **`mod_headers` non disponibile**: gli header si impostano da PHP (§9.1) |
-| PHP | **8.4.27**, SAPI **CGI/FastCGI**. OPcache **non attivo** (verifica F0) | `.user.ini` applicato (verificato). Senza OPcache ogni richiesta ricompila il codice: il TTFB < 300 ms (§9.2) va misurato in staging. OPcache non si può far attivare dal provider: è un vincolo accettato, che spinge a tenere leggero il bootstrap; in F6 si valuta la compilazione del container PHP-DI in `storage/cache` se il TTFB misurato lo richiede |
+| Server | Hosting condiviso, Debian 12, **Apache** | Routing tramite `.htaccess` (`mod_rewrite` e `Require all denied` funzionano). **`mod_headers` non disponibile**: gli header si impostano da PHP (§9.1) |
+| PHP | **8.4**, SAPI **CGI/FastCGI**, OPcache **non attivo** e non attivabile dal provider | `.user.ini` applicato. Senza OPcache ogni richiesta ricompila il codice: il bootstrap va tenuto leggero. Il container PHP-DI non è compilato; se il TTFB (§9.2) lo richiedesse, si può compilarlo in `storage/cache` |
 | Estensioni disponibili | `pdo_mysql`, `gd` (con WebP/AVIF), `intl`, `mbstring`, `fileinfo`, `exif`, `sodium`, `curl`, `zip`, `openssl`, `pdo_sqlite` | Nessuna estensione aggiuntiva richiesta. **Niente** Imagick, APCu o Redis |
 | Limiti PHP | `memory_limit` 256M, `upload_max_filesize`/`post_max_size` 32M, `max_file_uploads` 20, `max_execution_time` 120 s | Upload di una foto per richiesta. Ridimensionamento lato client prima dell'upload (§6.3) |
 | Limiti di CPU dell'hosting | Variabili `MAX_CPS`, `SEC_CPS`, `LOCK_CPS`, `AVG_LIMIT` | Niente elaborazioni lunghe in una singola richiesta. Varianti delle immagini generate a una a una |
-| HTTPS | Terminato da un **reverse proxy**. PHP vede `REMOTE_ADDR=127.0.0.x`, `SERVER_PORT=80`, `HTTPS=on`, `X-Forwarded-Proto: https`, `X-Forwarded-For: <ip client>` (verificato). `X-Forwarded-Host` assente; `X-Forwarded-Port` presente ma con una porta interna del proxy | Middleware **Trusted Proxy**: fidarsi degli header `X-Forwarded-*` solo da `127.0.0.0/8`. Usare l'IP reale per log e rate limit, e lo schema reale per URL e cookie `Secure`. Host da `Host`; **ignorare `X-Forwarded-Port`** (gli URL assoluti vengono da `APP_URL`) |
+| HTTPS | Terminato da un **reverse proxy**. PHP vede `REMOTE_ADDR=127.0.0.x`, `SERVER_PORT=80`, `HTTPS=on`, `X-Forwarded-Proto: https`, `X-Forwarded-For: <ip client>`. `X-Forwarded-Host` assente; `X-Forwarded-Port` presente ma con una porta interna del proxy | Middleware **Trusted Proxy**: fidarsi degli header `X-Forwarded-*` solo da `127.0.0.0/8`. Usare l'IP reale per log e rate limit, e lo schema reale per URL e cookie `Secure`. Host da `Host`; **ignorare `X-Forwarded-Port`** (gli URL assoluti vengono da `APP_URL`) |
 | Default PHP da correggere | `display_errors=On`, `session.cookie_httponly=Off`, `session.cookie_secure=Off`, `session.use_strict_mode=Off`, `expose_php=On` | Il bootstrap dell'app e `.user.ini` impostano valori sicuri (§9.1) |
 | Sessioni PHP di default | Su file in `/var/lib/php/sessions` (condiviso), `gc_maxlifetime` 1440 | Sessioni salvate **su DB** (tabella `sessions`) |
-| Posta | `mail()` tramite sendmail wrapper | Email di reset della password via `mail()`, con un'interfaccia che permette di passare a SMTP |
+| Posta | `mail()` tramite sendmail wrapper | Email via `mail()`, con un'interfaccia che permette di passare a SMTP |
 | Fuso orario | `Europe/Rome` | DB in **UTC**, visualizzazione in `Europe/Rome` |
-| Docroot | `/home/<account>/<dominio>/htdocs` | Cartella superiore a `htdocs` **non scrivibile** (verifica F0): si usa il layout alternativo, con tutto dentro la cartella di installazione e `app/`, `storage/`, `.env` protetti da `.htaccess` (§12) |
+| Docroot | `/home/<account>/<dominio>/htdocs` | Cartella superiore a `htdocs` **non scrivibile**: si usa il layout alternativo, con tutto dentro la cartella di installazione e `app/`, `storage/`, `.env` protetti da `.htaccess` (§12) |
 | Percorso di installazione | **Sottocartella** del dominio (es. `/<cartella>/<sottocartella>`), non la radice | Prefisso URL ricavato a runtime (§8). `robots.txt` alla radice del dominio non è gestito da MyCms (§9.3) |
 | Database | MySQL 8.0 su host separato. Server con `time_zone=SYSTEM` (CET) e collation `utf8mb4_0900_ai_ci`; privilegi completi su un solo schema | Configurazione tramite `DB_HOST`/`DB_PORT`. La connessione imposta `time_zone='+00:00'`; le migrazioni dichiarano esplicitamente `utf8mb4_unicode_ci` su ogni tabella. Un solo schema: i test di integrazione non girano mai sul DB di produzione |
 | Strumenti sul server | Niente Node, niente Composer, accesso via FTP/SFTP | Il deploy carica un pacchetto già costruito dalla CI (§12) |
@@ -76,7 +86,7 @@ Browser ──HTTPS──► Proxy ──HTTP──► Apache ──► htdocs/.
 - La SPA usa la stessa API (`/api/...`) per il sito pubblico e per l'admin. Il pannello admin è un chunk caricato in lazy-load sotto `/admin`.
 - Lo stato iniziale della pagina viene iniettato nella shell (`<script type="application/json" id="__INITIAL__">`) per evitare una chiamata API al primo caricamento.
 
-### 4.1 Struttura del repository `MyCms`
+### 4.1 Struttura del repository
 
 ```
 MyCms/
@@ -88,10 +98,12 @@ MyCms/
 │   │   ├── Http/               # controller, middleware, mapping richiesta/risposta
 │   │   ├── Infrastructure/     # repository PDO, storage media, sanitizer, mailer, session handler
 │   │   └── Seo/                # ShellRenderer, sitemap
-│   ├── bin/mycms               # CLI (migrazioni, creazione admin, manutenzione)
+│   ├── bin/mycms               # CLI (migrazioni, creazione admin, seed, manutenzione, backup)
 │   ├── migrations/             # Phinx
 │   ├── config/
+│   ├── resources/
 │   ├── tests/
+│   ├── openapi.yaml            # contratto delle API (§7)
 │   └── composer.json
 ├── web/
 │   ├── src/
@@ -100,8 +112,9 @@ MyCms/
 │   │   └── shared/             # client API, tipi generati, componenti comuni
 │   ├── tests/
 │   └── package.json
-├── e2e/                        # Playwright
+├── e2e/                        # Playwright (test E2E e smoke test post-deploy)
 ├── docker/                     # ambiente di sviluppo
+├── tools/                      # verifica dell'hosting, pacchetto, prova d'installazione, deploy
 ├── .github/workflows/
 ├── .env.example                # solo segnaposto
 ├── LICENSE
@@ -145,7 +158,7 @@ Convenzioni:
 
 **Regole delle voci di menu:** `path` = path del genitore + slug; la home ha path vuoto (una sola, al primo livello, con `target_id` facoltativo: l'articolo mostrato in home); i link esterni non hanno path. Al massimo 3 livelli. Un path non può iniziare con un segmento riservato (`api`, `admin`, `assets`, `media`, `setup`, `articolo`, `categoria`, `tag`, `album`, `cerca`, `accedi`, `contatti`, ...), salvo le voci `album_index` su `/album` e `contact` su `/contatti`. Eliminare una voce con sottovoci, o un contenuto usato da una voce (categoria, articolo, tag), dà 409.
 
-**Chiavi di `settings` nell'MVP:**
+**Chiavi di `settings`:**
 - `site.title`, `site.tagline`, `site.footer_html`;
 - `home.slides` (array di {media_id, title, link});
 - `content.iframe_hosts` (allowlist dei domini iframe);
@@ -154,13 +167,15 @@ Convenzioni:
 - `social.links`: array ordinato di {network, url, label}. Network previsti: `qrz`, `eqsl`, `facebook`, `instagram`, `linkedin`, `github`, `telegram`, `other`;
 - `contact.recipient_email`, `contact.intro_html`, `contact.privacy_html`, `contact.retention_months` (default 12).
 
+**Migrazioni:** solo additive all'interno della stessa versione principale, così il rollback consiste nel ricaricare i file della versione precedente (§12).
+
 ## 6. Requisiti funzionali
 
 ### 6.1 Sito pubblico
 
 | ID | Requisito |
 |---|---|
-| P1 | Layout responsive: header (titolo, tagline, menu principale, campo di ricerca), contenuto, sidebar (blocchi `sidebar`), footer (blocchi `footer` + menu). Da 56rem di larghezza in su header e footer restano sempre visibili (fissi in alto e in basso) e scorre solo la finestra, con un'unica barra: contenuto e sidebar si muovono insieme |
+| P1 | Layout responsive: header (titolo, tagline, menu principale, campo di ricerca), contenuto, sidebar (blocchi `sidebar`), footer (blocchi `footer` + menu). Il contenuto non è mai più largo dello schermo: gli elementi larghi (tabelle, codice) scorrono orizzontalmente al loro interno. Da 56rem di larghezza in su header e footer restano sempre visibili (fissi in alto e in basso) e scorre solo la finestra, con un'unica barra: contenuto e sidebar si muovono insieme |
 | P2 | Menu principale fino a 3 livelli: a tendina su desktop, drawer su mobile. Mostra solo le voci pubblicate e accessibili all'utente corrente |
 | P3 | **Home**: slideshow da `home.slides` (autoplay disattivabile, controlli accessibili) + contenuto dell'articolo collegato alla voce `home` |
 | P4 | **Blog di categoria**: articoli pubblicati della categoria e delle sottocategorie, paginati (`?page=`), con introduzione e "Leggi tutto" se `body_html` non è vuoto. In evidenza in cima, poi per `published_at` decrescente |
@@ -186,14 +201,14 @@ Convenzioni:
 | A1 | Login con rate limit, logout, cambio password, reset via email. Se `must_change_password` è attivo, il cambio password è obbligatorio al login |
 | A2 | Dashboard: ultimi articoli modificati, ultimi 404 registrati, scorciatoie |
 | A3 | **Articoli**: elenco con filtri (categoria, stato, testo, tag) e ordinamento. Azioni: crea, modifica, duplica, cestina, ripristina, elimina definitivamente |
-| A4 | **Editor**: TipTap con paragrafi, H2–H4, grassetto/corsivo, liste, citazione, tabelle, link, immagine dalla media library (con allineamento e didascalia), iframe (solo host in allowlist), separatore "Leggi tutto" (divide `intro_html` e `body_html`). Include una **modalità sorgente HTML** e un'anteprima. Da 56rem di larghezza in su la sidebar del pannello e la barra in alto restano fisse e la toolbar dell'editor si ferma sotto la barra, così resta usabile anche con testi lunghi |
+| A4 | **Editor**: TipTap con paragrafi, H2–H4, grassetto/corsivo, liste, citazione, tabelle, link, immagine dalla media library (con allineamento e didascalia), iframe (solo host in allowlist), separatore "Leggi tutto" (divide `intro_html` e `body_html`). Include una **modalità sorgente HTML** e un'anteprima. L'editor non inietta CSS inline (CSP); il separatore esiste solo nell'editor. Da 56rem di larghezza in su la sidebar del pannello e la barra in alto restano fisse e la toolbar dell'editor si ferma sotto la barra, così resta usabile anche con testi lunghi |
 | A5 | Campi dell'articolo: titolo, slug (generato e modificabile, con controllo di unicità), categoria, tag (autocomplete con creazione al volo), stato, in evidenza, accesso, data di pubblicazione, meta description. Da 56rem in su i pulsanti del form (Salva, Vedi sul sito) restano fissi in fondo alla finestra |
 | A6 | **Categorie**: albero con creazione, modifica, riordino e spostamento. Il `path` viene ricalcolato insieme a quello dei discendenti. L'eliminazione è bloccata se la categoria contiene articoli |
 | A7 | **Tag**: CRUD e unione di due tag |
 | A8 | **Menu**: albero con drag & drop. Il tipo di voce determina il selettore di destinazione (articolo, categoria, album, tag, URL). `path` generato da slug e genitori, modificabile |
 | A9 | **Media library**: griglia con ricerca, upload multiplo (coda sequenziale), modifica dell'alt text, dettaglio con gli utilizzi, eliminazione bloccata se il media è in uso |
 | A10 | **Album**: CRUD, upload multiplo delle foto direttamente nell'album, riordino con drag & drop, didascalie, copertina, data dell'evento, accesso |
-| A11 | **Blocchi**: CRUD per i tipi `html` (editor come A4), `latest_articles` (config: numero, categorie) e `login`. Con posizione e ordinamento |
+| A11 | **Blocchi**: CRUD per i tipi `html` (editor come A4), `latest_articles` (config: numero, categorie), `login` e `social_links` (P18). Con posizione e ordinamento |
 | A12 | **Utenti**: CRUD, ruolo, blocco, forzatura del cambio password. Un admin non può eliminare o declassare se stesso, e deve sempre restare almeno un admin |
 | A13 | **Redirect**: CRUD, importazione CSV (`source,target,status`), elenco dei 404 con un'azione "crea redirect" |
 | A14 | **Impostazioni**: le chiavi di §5, con editor per le slide della home e la allowlist iframe |
@@ -208,7 +223,7 @@ Convenzioni:
 | M1 | Formati accettati: JPEG, PNG, GIF, WebP. Il tipo è verificato con `fileinfo` (MIME reale) e l'estensione deve essere coerente. Al massimo 15 MB e 2560 × 2560 pixel (lato massimo 4096): oltre, 422 con l'invito a ridimensionare |
 | M2 | Il client ridimensiona prima dell'upload a **lato lungo ≤ 2560 px** (canvas). Upload **un file per richiesta**, con una coda di massimo 2 upload in parallelo |
 | M3 | Il server **ricodifica** sempre l'immagine con GD: rimuove i metadati, compresi gli EXIF GPS, e applica l'orientamento EXIF prima di eliminarlo |
-| M4 | Varianti generate: `thumb` 400 px, `medium` 1024 px, `large` 2048 px sul lato lungo, ognuna in formato originale + **WebP**, più l'originale ricodificato. Nessun ingrandimento: `medium` e `large` esistono solo se l'immagine è più grande (`thumb` sempre). Di una GIF animata resta il primo fotogramma. Prima di caricare l'immagine la memoria necessaria viene stimata: se non basta, 422 `insufficient-memory` (gestito, il client lo mostra). Misurato in F3: circa 70 MB di picco per una foto 2560 × 2560 |
+| M4 | Varianti generate: `thumb` 400 px, `medium` 1024 px, `large` 2048 px sul lato lungo, ognuna in formato originale + **WebP**, più l'originale ricodificato. Nessun ingrandimento: `medium` e `large` esistono solo se l'immagine è più grande (`thumb` sempre). Di una GIF animata resta il primo fotogramma. Prima di caricare l'immagine la memoria necessaria viene stimata: se non basta, 422 `insufficient-memory` (gestito, il client lo mostra). Picco misurato: circa 70 MB per una foto 2560 × 2560 |
 | M5 | Percorso: `media/YYYY/MM/<uuid>/<variante>.<ext>`. Nome file generato; nome originale salvato solo in DB |
 | M6 | Nella cartella `media/` non è possibile eseguire script: l'applicazione vi scrive un `.htaccess` (se manca) che nega i file eseguibili e i file nascosti, risponde 404 ai file mancanti senza passare da `index.php` e imposta la cache di 30 giorni con `mod_expires` |
 
@@ -217,7 +232,7 @@ Convenzioni:
 | ID | Requisito |
 |---|---|
 | S1 | Comando CLI `bin/mycms admin:create` (uso locale e in CI) |
-| S2 | **Setup web** `/setup`, attivo solo se non esiste alcun utente `admin` **e** se è definita la variabile `SETUP_TOKEN` in `.env` (almeno 16 caratteri). Chiede token, username, email e password. Dopo la creazione `/setup` risponde 404 per sempre, anche se il token resta nel file. Al primo deploy il DB è vuoto: verificato il token, il setup applica le migrazioni prima di creare l'admin. I tentativi con token errato hanno lo stesso rate limit del login |
+| S2 | **Setup web** `/setup`, attivo solo se non esiste alcun utente `admin` **e** se è definita la variabile `SETUP_TOKEN` in `.env` (almeno 16 caratteri). Chiede token, username, email e password. Dopo la creazione `/setup` risponde 404 per sempre, anche se il token resta nel file. Al primo deploy il DB è vuoto: verificato il token, il setup applica le migrazioni prima di creare l'admin. I tentativi con token errato hanno lo stesso rate limit del login. La pagina invia `POST /api/setup` senza token CSRF |
 | S3 | `bin/mycms migrate` e un endpoint protetto equivalente (`POST /api/admin/system/migrate`, solo admin) per applicare le migrazioni senza SSH |
 
 ## 7. API
@@ -248,6 +263,7 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | POST | `/api/auth/password/forgot` | — |
 | POST | `/api/auth/password/reset` | — |
 | GET, POST | `/api/setup` | Setup del primo admin (S2); 404 quando non disponibile. Unico endpoint non-GET senza CSRF: è autenticato da `SETUP_TOKEN` e deve funzionare su DB vuoto |
+| GET | `/api/health` | Stato dell'applicazione e raggiungibilità del database |
 | GET | `/sitemap.xml`, `/robots.txt` | Generati dal backend |
 
 **Admin** (ruolo `admin`, header `X-CSRF-Token`):
@@ -274,7 +290,7 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | GET | `/api/admin/system/migrations` |
 | POST | `/api/admin/system/migrate` |
 
-I tipi TypeScript del client vengono generati da uno schema **OpenAPI 3.1** mantenuto nel backend (`api/openapi.yaml`) con `npm run api:types` (`web/src/shared/api-types.ts`; la CI verifica che il file sia aggiornato). I test di integrazione validano ogni risposta di successo contro lo schema e ogni errore come problem+json.
+Il contratto completo è `api/openapi.yaml` (OpenAPI 3.1). Da lì `npm run api:types` genera i tipi TypeScript del client (`web/src/shared/api-types.ts`; la CI verifica che il file sia aggiornato). I test di integrazione validano ogni risposta di successo contro lo schema e ogni errore come problem+json.
 
 Gli elenchi admin di categorie, voci di menu e blocchi non sono paginati (`{ data }`): servono interi agli editor ad albero.
 
@@ -309,7 +325,7 @@ Regole:
 - `APP_URL` contiene il prefisso (es. `https://www.example.com/cartella/cms`) e serve per gli URL assoluti (canonical, sitemap, OG, email);
 - la home è `<prefisso>/`. Dietro il proxy HTTPS il redirect di Apache (`DirectorySlash`) userebbe lo schema `http`: l'`.htaccess` lo disattiva (`DirectorySlash Off` con `RewriteOptions AllowNoSlash`) e la richiesta senza slash arriva a `index.php`, che risponde 301 con una `Location` relativa all'host. Tutti i redirect dell'applicazione usano `Location` relative, così il browser conserva lo schema.
 
-**Canonical:** per ogni contenuto c'è un solo URL canonico (la voce di menu più specifica). Le altre forme rispondono con un 301 verso il canonico. Ordine: voce che punta al contenuto; per articoli e categorie, la voce della categoria o dell'antenato più vicino seguita dal path relativo; altrimenti la forma fissa. Si considerano solo le voci pubblicate (con tutti gli antenati pubblicati).
+**Canonical:** per ogni contenuto c'è un solo URL canonico (la voce di menu più specifica). Le altre forme rispondono con un 301 verso il canonico. Ordine: voce che punta al contenuto; per articoli e categorie, la voce della categoria o dell'antenato più vicino seguita dal path relativo; altrimenti la forma fissa. Si considerano solo le voci pubblicate (con tutti gli antenati pubblicati). Gli URL canonici si calcolano in un solo punto (`Application\Site\ContentIndex`).
 
 **Risoluzione** (`GET /api/resolve`, poi lo ShellRenderer): (1) path non normalizzato (maiuscole, slash finale o doppi) → 301 alla forma normalizzata; (2) regole di `redirects` (P14: quelle con query string vincono su quella senza, e tra loro vince quella con più parametri); (3) forme fisse o voce di menu con il prefisso più lungo; (4) path diverso dal canonico → 301; (5) altrimenti 404, registrato in `not_found_log`. Menu e categorie vengono dalla cache dei contenuti, quindi per un articolo bastano le query su redirect, articolo e tag.
 
@@ -319,11 +335,12 @@ Regole:
 
 ### 9.1 Sicurezza
 
+La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicurezza.md).
+
 - **Sessione:**
   - gestita dall'applicazione (middleware PSR-15, non `ext/session`) e salvata su DB: nel DB c'è solo l'hash SHA-256 del valore del cookie;
   - id sconosciuti o scaduti non vengono mai adottati (equivalente di `use_strict_mode=1`); i visitatori anonimi senza dati in sessione non creano righe né cookie;
   - cookie `HttpOnly`, `Secure` (secondo lo schema rilevato dal proxy), `SameSite=Lax`, nome personalizzato;
-  - `use_strict_mode=1`;
   - nuovo id di sessione e nuovo token CSRF al login e al cambio password;
   - cookie con `Path` uguale alla cartella di installazione;
   - scadenza per inattività di 2 h e assoluta di 7 giorni.
@@ -338,7 +355,7 @@ Regole:
   - l'IP reale si ricava dal Trusted Proxy.
 - **Token di reset:** 32 byte casuali, salvati solo come hash, validi 1 h, monouso; un nuovo reset invalida gli altri token e chiude le sessioni dell'utente. Con 3 token ancora validi non si inviano altre email. La risposta non rivela se l'email è registrata.
 - **HTML:**
-  - HTMLPurifier su ogni campo `*_html` al salvataggio;
+  - HTMLPurifier su ogni campo `*_html` al salvataggio (se si cambiano gli elementi ammessi va incrementata `HTML.DefinitionRev`);
   - consentiti `<iframe>` solo con `src` https verso host in `content.iframe_hosts`;
   - vietati `<script>`, `<object>`, `<embed>`, `on*` e `javascript:`.
 - **Header HTTP:**
@@ -362,15 +379,15 @@ Regole:
 - **Frontend:**
   - JS iniziale del sito pubblico < 150 KB gzip;
   - admin in un chunk separato;
-  - font self-hosted.
+  - font self-hosted (Inter).
 - **Cache HTTP:**
   - asset con hash nel nome → `Cache-Control: public, max-age=31536000, immutable`;
   - media → 30 giorni;
-  - senza `mod_headers` la cache dei file statici si imposta con `mod_expires` (presente, verificato), tramite `ExpiresByType`/`ExpiresDefault` negli `.htaccess` di `assets/` (1 anno) e `media/` (30 giorni); `immutable` non è ottenibile senza `mod_headers`;
+  - senza `mod_headers` la cache dei file statici si imposta con `mod_expires`, tramite `ExpiresByType`/`ExpiresDefault` negli `.htaccess` di `assets/` (1 anno) e `media/` (30 giorni); `immutable` non è ottenibile senza `mod_headers`;
   - API pubbliche → `ETag` debole + 304 su `If-None-Match`; `public, max-age=60` per gli ospiti, `private, max-age=60` con `Vary: Cookie` per gli utenti con sessione (`HttpCacheMiddleware`);
   - API admin → `no-store`.
 - **Cache applicativa** su file (`storage/cache`) per menu, categorie, impostazioni e blocchi, svuotata dopo ogni modifica admin ai contenuti (dopo il commit) e comunque dopo un giorno dalla manutenzione.
-- **Lighthouse** (mobile) ≥ 90 per Performance, Accessibilità, Best Practices e SEO su home, articolo e album.
+- **Lighthouse** (mobile) ≥ 90 per Performance, Accessibilità, Best Practices e SEO su home, articolo e album. Va misurato con i file copiati in un container (il bind mount di Docker su Windows è lento) e dietro un proxy HTTPS; al rilascio dell'MVP: 100 in tutte le categorie.
 
 ### 9.3 SEO
 
@@ -390,7 +407,7 @@ Regole:
 - WCAG 2.1 AA:
   - landmark;
   - focus visibile;
-  - contrasto;
+  - contrasto (token di colore in `web/src/shared/global.css`, tema chiaro e scuro);
   - `alt` obbligatorio nella media library (con avviso se manca);
   - lightbox e menu utilizzabili da tastiera;
   - `prefers-reduced-motion` rispettato dallo slideshow.
@@ -399,11 +416,14 @@ Regole:
 
 - Monolog su file a rotazione giornaliera (`storage/logs`), con 14 giorni di conservazione.
 - Gli errori 5xx restituiscono un problem+json generico, con un `trace_id` riportato nel log.
-- **Manutenzione senza cron**, eseguita al più una volta l'ora in coda a una richiesta:
+- **Manutenzione senza cron**, eseguita al più una volta l'ora in coda a una richiesta (o con `bin/mycms maintenance:run`):
   - pulizia di sessioni, `login_attempts` e token scaduti;
   - eliminazione delle voci di `not_found_log` non viste da 90 giorni;
+  - eliminazione dei messaggi di contatto più vecchi di `contact.retention_months` (A16);
   - pulizia della cache.
 - `bin/mycms backup:db` produce un dump SQL dello schema (uso locale o via CI).
+
+Procedure operative (backup, aggiornamenti, controlli periodici) in [04-operativita.md](04-operativita.md).
 
 ## 10. Configurazione (`.env`)
 
@@ -433,35 +453,33 @@ MEDIA_PATH=          # default <public>/media
 
 ## 11. Sviluppo locale e qualità
 
+Comandi in [README.md](../README.md).
+
 - **Docker Compose:**
-  - `php:8.4-apache` con `mod_rewrite`, `mod_expires` e le stesse estensioni della produzione (§3), senza `mod_headers`, Imagick né APCu;
+  - `php:8.4-apache` con `mod_rewrite`, `mod_expires` e le stesse estensioni della produzione (§3), senza `mod_headers`, Imagick né APCu (in sviluppo PHP gira come modulo Apache; i default insicuri dell'hosting e OPcache spento sono riprodotti dalla prova d'installazione, §12);
   - `mysql:8.0`;
-  - `node:22` (Vite dev server con proxy `/api`);
+  - `node:22` (Vite dev server con proxy `/api`, che aggiunge gli header `X-Forwarded-*`);
   - `mailpit`.
-- **Simulazione del proxy in locale:** l'immagine PHP può girare in modalità FastCGI/CGI per riprodurre il SAPI di produzione, con un header `X-Forwarded-Proto` iniettato dal proxy di Vite.
-- **Seed:** `bin/mycms seed:demo [--fresh]` crea categorie su 2 livelli, circa 30 articoli (con tabelle, immagini e iframe consentiti), tag, menu con tutti i tipi di voce, 3 album con 20 foto generate, blocchi e impostazioni (con le slide della home).
+- **Seed:** `bin/mycms seed:demo [--fresh]` crea categorie su 2 livelli, circa 30 articoli (con tabelle, immagini e iframe consentiti), tag, menu con tutti i tipi di voce, 3 album con 20 foto generate, blocchi e impostazioni (con le slide della home), e l'utente registrato `socio` (password nota, solo sviluppo).
 - **Test backend:**
   - unit (dominio, sanitizer, generazione di slug e path);
-  - integrazione su un DB MySQL reale ricreato dalle migrazioni (repository, API, permessi, CSRF, rate limit, upload).
+  - integrazione su un DB MySQL reale ricreato dalle migrazioni (repository, API, permessi, CSRF, rate limit, upload), con validazione di ogni risposta contro `api/openapi.yaml`.
 - **Test frontend:** componenti (editor, albero del menu, lightbox, coda di upload).
-- **Pannello (F5):** SPA nel chunk lazy `/admin` (TipTap compreso), stessa API. L'editor non inietta CSS inline (CSP); il separatore «Leggi tutto» esiste solo nell'editor e al salvataggio divide `intro_html` e `body_html`. Il setup `/setup` invia `POST /api/setup` senza token CSRF.
-- **Dati per gli E2E:** il seed crea anche l'utente registrato `socio` (password nota, solo sviluppo); la CI crea l'admin e carica il seed prima degli E2E.
-- **Lighthouse:** va misurato con i file copiati nel container (non con il bind mount, lento su Windows) e dietro un proxy HTTPS. In F4: 100 in tutte le categorie su home, articolo e album (mobile).
-- **E2E (Playwright):**
+- **E2E (Playwright)**, sulla build servita da Apache, sia alla radice sia in sottocartella:
   - navigazione da menu, articolo, album con lightbox, ricerca;
   - login nell'area riservata;
-  - setup del primo admin;
-  - CRUD completo di un articolo con immagine;
-  - creazione di un album con upload;
+  - ciclo completo di articolo con immagine, album con upload e menu nel pannello;
   - redirect 301;
   - 404 registrato.
-- **CI** a ogni PR, con lo stesso job matrix anche su `main`:
+  La CI crea l'admin e carica il seed prima degli E2E. Il setup del primo admin è coperto dalla prova d'installazione (§12).
+- **CI** (`ci.yml`) a ogni PR e su `main`:
   - lint;
   - PHPStan;
   - test PHP con servizio MySQL;
-  - test JS;
+  - test JS e tipi generati aggiornati;
   - build;
   - E2E sulla build;
+  - prova d'installazione da zero (§12);
   - `composer audit` / `npm audit`.
 
 ## 12. Build e deploy
@@ -471,37 +489,22 @@ MEDIA_PATH=          # default <public>/media
    - `app/`: `src/`, `config/`, `migrations/`, `resources/`, `bin/`, `vendor/` installato con `--no-dev --optimize-autoloader --classmap-authoritative`, senza `composer.*`; `.htaccess` `Require all denied`;
    - `storage/`: vuoto, con `.htaccess` `Require all denied`;
    - `env.example`, `INSTALLAZIONE.md` (copia di `docs/03-installazione.md`), `VERSION`.
-   Prima di pubblicarlo, la CI lo installa da zero con `tools/staging/prova-installazione.sh`: hosting simulato (Apache + PHP con i default dell'hosting e OPcache spento), layout alternativo in sottocartella, DB e utente nuovi, HTTPS terminato da un proxy, primo admin dal form `/setup`, primi contenuti con un upload, smoke test, log senza errori. Lo stesso job gira a ogni push (`ci.yml`).
-2. **Layout sul server.** Sull'hosting attuale si usa il layout **alternativo**: la cartella superiore a `htdocs` non è scrivibile (verifica F0). Preferito, dove possibile:
+   Prima di pubblicarlo, la CI lo installa da zero con `tools/staging/prova-installazione.sh`: hosting simulato (Apache + PHP con i default dell'hosting e OPcache spento), layout alternativo in sottocartella, DB e utente nuovi, HTTPS terminato da un proxy, primo admin dal form `/setup`, primi contenuti con un upload, smoke test, log senza errori. Lo stesso job gira a ogni push (`ci.yml`). È l'unico test che copre il percorso "prima del setup", su DB vuoto.
+2. **Layout sul server.** Sull'hosting attuale si usa il layout **alternativo**: la cartella superiore a `htdocs` non è scrivibile. Preferito, dove possibile:
    ```
    /home/<account>/<dominio>/mycms/        → app/ + storage/
    /home/<account>/<dominio>/htdocs/       → public/ + media/
    ```
-   Alternativa se la cartella superiore non è scrivibile (caso attuale): tutto dentro la cartella di installazione (`htdocs/` o una sua sottocartella), con `app/` (che contiene `vendor/`), `storage/` e `.env` protetti da `.htaccess` (`Require all denied`) e un test E2E che verifica il 403 su quei percorsi. `index.php` trova `app/` accanto a sé.
+   Alternativa se la cartella superiore non è scrivibile (caso attuale): tutto dentro la cartella di installazione (`htdocs/` o una sua sottocartella), con `app/` (che contiene `vendor/`), `storage/` e `.env` protetti da `.htaccess` (`Require all denied`); lo smoke test verifica il 403 su quei percorsi. `index.php` trova `app/` accanto a sé.
 3. **Upload via SFTP o FTPS.** Con `tools/deploy/deploy.sh` (lftp) oppure a mano. Lo script carica prima `app/` (sostituita per intero), poi i nuovi `assets/` accanto ai vecchi, poi `index.php`/`index.html`/`.htaccess`, e solo alla fine elimina gli `assets/` della versione precedente. `.env`, `media/` e il contenuto di `storage/` non vengono mai toccati.
    Finché il DB è vuoto (prima del setup) la shell serve `/setup` senza leggere il database e rimanda ogni altra pagina lì con un 302. Errori di configurazione con messaggi espliciti: database irraggiungibile o `DB_*` vuoti → 503 `database-unavailable` (pagina HTML o problem+json, dettagli di PDO solo nel log); `.env` con un errore di sintassi → 500 in testo semplice con riga e nome della variabile, mai il valore.
-4. Dopo l'upload: `POST /api/admin/system/migrate` (oppure la CLI in locale puntata al DB remoto, se raggiungibile).
+4. Dopo l'upload: `POST /api/admin/system/migrate` (Pannello → Sistema), oppure la CLI in locale puntata al DB remoto, se raggiungibile.
 5. **Rollback:** si ricarica lo zip della versione precedente. Le migrazioni devono essere **solo additive** all'interno della stessa major.
 6. **Smoke test post-deploy** (`e2e/smoke`, `SMOKE_URL=<APP_URL> npm run smoke`, solo letture): home, articolo e album trovati con le API pubbliche, login del sito e del pannello, 404, header di sicurezza (HSTS in HTTPS, niente `X-Powered-By`), 403/404 su `app/`, `storage/`, `.env` e gli altri file non pubblici, sitemap, robots, redirect facoltativo (`SMOKE_REDIRECT_FROM`).
-7. **Documentazione:** installazione e aggiornamento in [03-installazione.md](03-installazione.md), operatività in [04-operativita.md](04-operativita.md), verifica dei requisiti di sicurezza in [05-checklist-sicurezza.md](05-checklist-sicurezza.md).
 
-## 13. Fasi di sviluppo
+Procedura passo passo in [03-installazione.md](03-installazione.md).
 
-Ogni fase si chiude quando la CI è verde, il codice è revisionato e la documentazione aggiornata.
-
-| Fase | Contenuto | Criterio di completamento |
-|---|---|---|
-| **F0 – Fondamenta** | Repo `MyCms`, struttura §4.1, Docker, CI, linter, `.env.example`, README, licenza. **Verifiche sull'hosting**: `.htaccess` e mod_rewrite attivi, cartella sopra `htdocs` scrivibile, `.user.ini` applicato, connessione al DB | `docker compose up` → pagina React + `GET /api/health` = 200; script di verifica dell'hosting eseguito e documentato |
-| **F1 – Nucleo backend** | Slim + DI, config, Trusted Proxy, errori problem+json, logging, PDO, migrazioni dello schema v1, sessioni su DB, CSRF, autenticazione, rate limit, reset della password, `admin:create`, `/setup`, utenti | Test di integrazione verdi per login, rate limit, CSRF, reset, setup monouso e permessi admin |
-| **F2 – Contenuti** | Categorie, articoli, tag, menu, blocchi, impostazioni, redirect, 404 log, `/api/resolve`, ricerca, sanitizer, slug/path, audit log, OpenAPI | Tutti gli endpoint di §7 relativi ai contenuti sono implementati e testati; test di sanitizzazione con un set di payload XSS |
-| **F3 – Media e album** | Upload, ricodifica, varianti, media library, `media_usage`, album e foto | Upload di 50 foto in un album, varianti corrette, file non validi rifiutati, uso di memoria sotto i 256M con immagini a 2560 px |
-| **F4 – Sito pubblico** | P1–P18, ShellRenderer, sitemap, robots, shell 404/401 | E2E pubblici verdi sul seed; Lighthouse ≥ 90 (§9.2) |
-| **F5 – Amministrazione** | A1–A17 | E2E admin verdi; ciclo completo di articolo, album e menu senza accesso diretto al DB |
-| **F6 – Rilascio** | Grafica definitiva, header di sicurezza, cache, pacchetto di deploy, smoke test, documentazione di installazione e operativa | Installazione da zero su un ambiente di staging dell'hosting seguendo solo la documentazione; checklist §9.1 verificata |
-
-**Ordine:** F0 → F1 → F2 → F3 → (F4 ∥ F5) → F6.
-
-## 14. Fuori perimetro dell'MVP (backlog)
+## 13. Sviluppi futuri (non previsti)
 
 - Feed RSS/Atom del sito e widget feed esterni.
 - Bozze con anteprima condivisibile, pubblicazione programmata, cronologia delle revisioni.

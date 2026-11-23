@@ -2,7 +2,7 @@
 
 CMS per un sito personale di contenuti: applicazione React (sito pubblico + pannello di amministrazione), backend PHP solo API e database MySQL.
 
-> **Stato:** MVP completo (fasi F0–F6): backend, media, sito pubblico, pannello di amministrazione (`/admin`), grafica definitiva, pacchetto di deploy con prova d'installazione automatica. Le specifiche e il piano di sviluppo dell'MVP sono in [docs/01-piano-sviluppo.md](docs/01-piano-sviluppo.md).
+> **Stato:** MVP completo e in produzione: backend, media, sito pubblico, pannello di amministrazione (`/admin`), grafica definitiva, pacchetto di deploy con prova d'installazione automatica. Le specifiche tecniche (requisiti, modello dati, API, URL) sono in [docs/01-specifiche.md](docs/01-specifiche.md).
 
 ## Funzionalità dell'MVP
 
@@ -105,6 +105,7 @@ Prima del primo deploy si esegue lo script di verifica dei vincoli di produzione
 
 La CI, a ogni tag `v*`, produce un pacchetto `mycms-<versione>.zip` pronto per l'upload via SFTP/FTPS su un hosting condiviso Apache + PHP, dopo averlo installato da zero in un hosting simulato. Documentazione:
 
+- [docs/01-specifiche.md](docs/01-specifiche.md): specifiche tecniche (vincoli dell'hosting, architettura, modello dati, requisiti, API, URL, sicurezza, prestazioni, SEO);
 - [docs/03-installazione.md](docs/03-installazione.md): installazione, aggiornamento, smoke test (inclusa nello zip come `INSTALLAZIONE.md`);
 - [docs/04-operativita.md](docs/04-operativita.md): backup, log, manutenzione, cache, controlli periodici;
 - [docs/05-checklist-sicurezza.md](docs/05-checklist-sicurezza.md): requisiti di sicurezza e come sono verificati.

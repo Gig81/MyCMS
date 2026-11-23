@@ -9,7 +9,7 @@ use MyCms\Tests\Support\TestImages;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * Album (A10, P8, P9) e criterio di completamento di F3: 50 foto caricate in un album.
+ * Album (A10, P8, P9), compreso il caricamento di 50 foto in un album.
  */
 final class AlbumTest extends ContentTestCase
 {

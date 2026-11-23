@@ -6,7 +6,7 @@ namespace MyCms\Seo;
 
 /**
  * Esito della risoluzione di un path pubblico: contenuto, redirect o errore (404, 401, 410).
- * Lo usano GET /api/resolve e, da F4, lo ShellRenderer.
+ * Lo usano GET /api/resolve e lo ShellRenderer.
  */
 final readonly class Resolution
 {

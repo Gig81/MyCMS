@@ -3,7 +3,7 @@ info:
   title: MyCms API
   version: 0.5.0
   description: |
-    API JSON di MyCms (§7 del piano). I path sono relativi alla cartella di installazione
+    API JSON di MyCms (§7 di docs/01-specifiche.md). I path sono relativi alla cartella di installazione
     (es. `/cartella/cms/api/...` se MyCms è in una sottocartella).
 
     - Errori: `application/problem+json` (RFC 9457). `type` è `urn:mycms:problem:<codice>`
@@ -1887,7 +1887,7 @@ components:
               description: Campo → primo messaggio di errore
               additionalProperties: { type: string }
 
-    # --- Contenuti (F2) ---------------------------------------------------------------------
+    # --- Contenuti ---------------------------------------------------------------------------
 
     Slug:
       type: string
@@ -2510,7 +2510,7 @@ components:
         data: { type: object, maxProperties: 0 }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
 
-    # --- Media e album (F3) ------------------------------------------------------------------
+    # --- Media e album -----------------------------------------------------------------------
 
     ImageVariant:
       type: object
@@ -2648,7 +2648,7 @@ components:
         is_published: { type: boolean, default: true }
         ordering: { type: integer, minimum: 0 }
 
-    # --- Messaggi di contatto (F5) -------------------------------------------------------------
+    # --- Messaggi di contatto ------------------------------------------------------------------
 
     ContactMessageStatus:
       type: string

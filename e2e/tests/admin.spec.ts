@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Pannello di amministrazione (F5): ciclo completo di album, articolo e menu senza accesso diretto
+// Pannello di amministrazione (§6.2): ciclo completo di album, articolo e menu senza accesso diretto
 // al DB, verificato sul sito. Ogni esecuzione usa nomi unici e ripulisce ciò che crea.
 
 const ADMIN = {

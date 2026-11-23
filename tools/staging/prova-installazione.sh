@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prova d'installazione da zero (criterio di F6, §13): installa il pacchetto zip in un ambiente che
+# Prova d'installazione da zero (§12 di docs/01-specifiche.md): installa il pacchetto zip in un ambiente che
 # riproduce l'hosting, seguendo i passi di docs/03-installazione.md, e verifica il risultato.
 #
 #   - Apache + PHP 8.4 con OPcache spento e i default "insicuri" dell'hosting (docker/php/php.ini);

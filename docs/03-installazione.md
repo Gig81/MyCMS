@@ -2,7 +2,7 @@
 
 Guida per installare MyCms da zero su un hosting condiviso Apache + PHP **senza SSH**, e per
 aggiornarlo. Basta un client SFTP/FTPS e l'accesso al database dal pannello dell'hosting.
-I dettagli tecnici sono nel piano ([01-piano-sviluppo.md](01-piano-sviluppo.md), §3, §10, §12).
+I dettagli tecnici sono nelle specifiche ([01-specifiche.md](01-specifiche.md), §3, §10, §12).
 
 ## 1. Requisiti
 

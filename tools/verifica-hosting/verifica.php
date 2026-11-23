@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 /*
- * MyCms: script di verifica dell'hosting (fase F0, §3 e §13 del piano).
+ * MyCms: script di verifica dell'hosting (§3 di docs/01-specifiche.md).
  *
  * Uso (dettagli in docs/02-verifica-hosting.md):
  *   1. imposta TOKEN qui sotto con una stringa casuale di almeno 16 caratteri;

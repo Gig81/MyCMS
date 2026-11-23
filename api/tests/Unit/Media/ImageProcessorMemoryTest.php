@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Criterio di F3: un'immagine di 2560 px si elabora con il limite di produzione (256M), e con un
+ * Un'immagine di 2560 px si elabora con il limite di produzione (256M), e con un
  * limite troppo basso l'errore è gestito (M4) invece di un fatal error.
  */
 final class ImageProcessorMemoryTest extends TestCase

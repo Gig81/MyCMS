@@ -1,6 +1,6 @@
-# Verifica dell'hosting di produzione (fase F0)
+# Verifica dell'hosting di produzione
 
-Lo script [tools/verifica-hosting/](../tools/verifica-hosting/) controlla sull'hosting reale i vincoli di [§3 del piano](01-piano-sviluppo.md#3-ambiente-di-produzione-vincoli). I risultati decidono il layout di deploy (§12).
+Lo script [tools/verifica-hosting/](../tools/verifica-hosting/) controlla sull'hosting reale i vincoli di [§3 delle specifiche](01-specifiche.md#3-ambiente-di-produzione-vincoli). I risultati decidono il layout di deploy (§12).
 
 ## Cosa verifica
 
@@ -30,7 +30,7 @@ Lo script non lascia modifiche: la cartella e la tabella di prova vengono rimoss
 - **Cartella sopra htdocs**: se è scrivibile si usa il layout preferito (`mycms/` fuori dalla docroot), altrimenti il layout alternativo, con tutto in `htdocs/` e `app/` e `storage/` protetti da `.htaccess`. Nel secondo caso `Require all denied` **deve** rispondere 403.
 - **`.user.ini` non applicato**: riprova dopo `user_ini.cache_ttl`. Se resta non applicato, i valori sicuri vengono comunque impostati dal bootstrap di `index.php`, tranne `memory_limit` e i limiti di upload.
 - **`mod_headers` assente**: gli header di sicurezza (§9.1) vengono impostati da PHP; per i file statici (`assets/`, `media/`) si perde il `Cache-Control` impostato da Apache.
-- **`X-Forwarded-For` assente**: il middleware Trusted Proxy non può ricavare l'IP reale. Va chiarito con il provider prima di F1, perché ne dipende il rate limit.
+- **`X-Forwarded-For` assente**: il middleware Trusted Proxy non può ricavare l'IP reale. Va chiarito con il provider, perché ne dipende il rate limit (sull'hosting attuale è presente).
 - **Invio di posta rifiutato**: si passa a `MAIL_TRANSPORT=smtp`.
 
 ## Risultati
@@ -52,4 +52,4 @@ Esecuzione del 2026-11-12: **46 OK · 3 attenzione · 0 errori**; riesecuzione d
 | Posta | `mail()` tramite sendmail wrapper; invio di prova accettato | `MAIL_TRANSPORT=mail` in produzione |
 | Database | MySQL 8.0.46, connessione 16 ms, query 0,3 ms; `sql_mode` strict; server `utf8mb4_0900_ai_ci` e `time_zone=SYSTEM` (CET); ALL PRIVILEGES su un solo schema; DDL, FULLTEXT, JSON ed emoji funzionano | Sessione DB in UTC; collation esplicita nelle migrazioni |
 
-**Decisioni conseguenti** (riportate nel piano, v0.3): installazione in **sottocartella** con prefisso ricavato a runtime (§8); layout alternativo (§12); header HTTP da PHP (§9.1); `robots.txt` sostituito da `noindex` (§9.3).
+**Decisioni conseguenti** (riportate nelle [specifiche](01-specifiche.md)): installazione in **sottocartella** con prefisso ricavato a runtime (§8); layout alternativo (§12); header HTTP da PHP (§9.1); `robots.txt` sostituito da `noindex` (§9.3).

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Sito pubblico (F4, §11) sui dati di `bin/mycms seed:demo`. Path relativi al baseURL del progetto
+// Sito pubblico (§6.1, §11) sui dati di `bin/mycms seed:demo`. Path relativi al baseURL del progetto
 // (radice o sottocartella). L'utente registrato di prova è creato dal seed.
 
 const SOCIO = { username: 'socio', password: 'Password-socio-di-prova' };

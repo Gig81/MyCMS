@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Phinx\Migration\AbstractMigration;
 
 /**
- * Schema v1 (§5 del piano). SQL esplicito per controllare ENUM, FULLTEXT, collation e ON DELETE.
+ * Schema v1 (§5 delle specifiche, docs/01-specifiche.md). SQL esplicito per controllare ENUM, FULLTEXT, collation e ON DELETE.
  *
  * Convenzioni: PK BIGINT UNSIGNED, date DATETIME in UTC, utf8mb4_unicode_ci dichiarata su ogni
  * tabella (il server di produzione ha un default diverso). Le migrazioni successive devono essere

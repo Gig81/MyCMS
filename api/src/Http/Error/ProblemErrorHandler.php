@@ -110,7 +110,7 @@ final readonly class ProblemErrorHandler implements ErrorHandlerInterface
 
         $path = $this->basePath->strip($request->getUri()->getPath());
         if ($path !== '/api' && !str_starts_with($path, '/api/')) {
-            // Path del sito: pagina HTML minima (in F4 la shell gestisce 404 e 401 da sé).
+            // Path del sito: pagina HTML minima (la shell gestisce 404 e 401 da sé).
             $response->getBody()->write(\sprintf(
                 '<!doctype html><html lang="it"><head><meta charset="utf-8"><title>%1$s</title></head><body><h1>%1$s</h1>%3$s%2$s</body></html>',
                 htmlspecialchars((string) $problem['title'], ENT_QUOTES, 'UTF-8'),

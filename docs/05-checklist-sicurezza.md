@@ -1,7 +1,7 @@
 # Checklist di sicurezza (§9.1)
 
-Verifica dei requisiti di sicurezza del piano ([01-piano-sviluppo.md §9.1](01-piano-sviluppo.md#91-sicurezza)),
-richiesta per chiudere F6. Per ogni voce: come è verificata e dove. Le verifiche automatiche girano a ogni
+Verifica dei requisiti di sicurezza delle specifiche ([01-specifiche.md §9.1](01-specifiche.md#91-sicurezza)).
+Per ogni voce: come è verificata e dove. Le verifiche automatiche girano a ogni
 push nella CI; quelle sull'installazione reale con lo smoke test (`e2e/smoke`) e con la prova
 d'installazione da zero (`tools/staging/prova-installazione.sh`), che usa un PHP con i default
 "insicuri" dell'hosting (`display_errors=On`, `expose_php=On`, OPcache spento) dietro un proxy HTTPS.
@@ -61,7 +61,7 @@ d'installazione, **C** revisione del codice.
 | CSP: script solo `'self'`, `frame-src`/`img-src` dalle allowlist, `frame-ancestors 'none'`, `object-src 'none'` | T `HttpBehaviourTest::headerDiSicurezzaSulleRisposteApiESullaShell`, `ShellTest`; S header sulla home |
 | `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` | T come sopra; S `smoke.spec.ts` |
 | HSTS **senza** `includeSubDomains`, solo in HTTPS | T come sopra; S in HTTPS (`SMOKE_URL=https://…`) |
-| `Permissions-Policy` e `Cross-Origin-Opener-Policy` (aggiunti in F6) | T `HttpCacheTest` (header di sicurezza su API e shell) |
+| `Permissions-Policy` e `Cross-Origin-Opener-Policy` | T `HttpCacheTest` (header di sicurezza su API e shell) |
 | Header impostati da PHP (niente `mod_headers`) | C `SecurityHeadersMiddleware`; l'immagine Docker ha `mod_headers` disattivato |
 | Risposte admin e di autenticazione `no-store`, mai in cache condivise | T `AdminAccessTest::leRisposteAdminNonVannoInCache`, `HttpCacheTest` |
 
@@ -86,7 +86,7 @@ d'installazione, **C** revisione del codice.
 | Nessun dato reale nel repository | C dati di sviluppo solo dal seed; `.env` e `build/` ignorati |
 | `composer audit` e `npm audit` in CI, Dependabot attivo | CI job `audit`; `.github/dependabot.yml` |
 
-## Esito della verifica di F6
+## Esito della verifica al rilascio dell'MVP
 
 Tutte le voci risultano verificate. Le prove manuali da ripetere sull'**hosting reale** al primo
 deploy (non riproducibili in locale):

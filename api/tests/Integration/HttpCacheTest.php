@@ -8,7 +8,7 @@ use MyCms\Tests\Support\IntegrationTestCase;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
- * Cache HTTP (§9.2) e header di sicurezza aggiunti in F6 (§9.1).
+ * Cache HTTP (§9.2) e header di sicurezza (§9.1).
  */
 final class HttpCacheTest extends IntegrationTestCase
 {
