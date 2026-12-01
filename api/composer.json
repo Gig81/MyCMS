@@ -23,7 +23,7 @@
         "friendsofphp/php-cs-fixer": "^3.75",
         "league/openapi-psr7-validator": "^0.24.0",
         "phpstan/phpstan": "^2.1",
-        "phpunit/phpunit": "^12.0"
+        "phpunit/phpunit": "^13.4"
     },
     "autoload": {
         "psr-4": {
