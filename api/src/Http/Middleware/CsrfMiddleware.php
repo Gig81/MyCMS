@@ -24,8 +24,10 @@ final readonly class CsrfMiddleware implements MiddlewareInterface
     /**
      * Esenzioni: richieste autenticate da un segreto nel corpo, non dal cookie di sessione.
      * /api/setup deve funzionare anche su DB vuoto, quando la tabella sessions non esiste ancora.
+     * /api/visits (P22) non agisce per conto di un utente: senza CSRF i visitatori anonimi non ricevono
+     * una sessione; il controller conta solo le richieste dallo stesso sito.
      */
-    private const EXEMPT_PATHS = ['/api/setup'];
+    private const EXEMPT_PATHS = ['/api/setup', '/api/visits'];
 
     public function __construct(private BasePath $basePath) {}
 

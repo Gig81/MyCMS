@@ -615,3 +615,75 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius);
 }
+
+/* Anteprima di audio e video nella media library (M7) */
+.mediaIcon {
+  display: grid;
+  place-content: center;
+  gap: 0.25rem;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: calc(var(--radius) / 2);
+  background: var(--color-surface, var(--color-border));
+  font-size: 2.5rem;
+  line-height: 1;
+  text-align: center;
+}
+
+.mediaIcon small {
+  font-size: 0.75rem;
+  letter-spacing: 0.05em;
+}
+
+/* Editor dei blocchi e dei widget della colonna destra (A18, A19) */
+.mediaChoice {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.mediaChoice img,
+.mediaChoice > span:first-child {
+  width: 3.5rem;
+  height: 3.5rem;
+  font-size: 1.4rem;
+  object-fit: cover;
+  border-radius: calc(var(--radius) / 2);
+}
+
+.galleryList {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 0.75rem;
+  padding-left: 1.5rem;
+}
+
+.galleryList li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.inlineChoice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.inlineChoice legend {
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+
+.widgetList {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

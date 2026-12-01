@@ -31,6 +31,8 @@ npm run lint | npm run typecheck | npm test          # ESLint/Prettier, tsc stri
 npx vitest run percorso/del/file.test.tsx            # singolo test
 npm run build                                        # scrive index.html + assets/ in api/public/
 npm run api:types                                    # rigenera src/shared/api-types.ts da api/openapi.yaml
+
+bash tools/geoip/download.sh                         # database dei paesi del contatore visite (non versionato)
 ```
 
 Pacchetto, prova d'installazione, smoke test e deploy: skill `rilascio` (`.claude/skills/rilascio/`). Convenzioni specifiche di `web/` e dei test PHP stanno in `web/CLAUDE.md` e `api/CLAUDE.md`.

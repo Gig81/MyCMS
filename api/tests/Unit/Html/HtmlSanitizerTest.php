@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MyCms\Tests\Unit\Html;
 
+use MyCms\Application\Exception\ValidationException;
 use MyCms\Application\Settings\Settings;
 use MyCms\Config;
 use MyCms\Infrastructure\Cache\ContentCache;
@@ -22,6 +23,7 @@ final class HtmlSanitizerTest extends TestCase
 {
     private const IFRAME_HOSTS = ['www.youtube-nocookie.com', 'player.vimeo.com'];
     private const IMAGE_HOSTS = ['images.example.org'];
+    private const MEDIA_HOSTS = ['audio.example.org'];
 
     private HtmlSanitizer $sanitizer;
 
@@ -37,7 +39,7 @@ final class HtmlSanitizerTest extends TestCase
 
     private function purify(string $html): string
     {
-        return $this->sanitizer->purify($html, self::IFRAME_HOSTS, self::IMAGE_HOSTS);
+        return $this->sanitizer->purify($html, self::IFRAME_HOSTS, self::IMAGE_HOSTS, self::MEDIA_HOSTS);
     }
 
     /**
@@ -81,6 +83,10 @@ final class HtmlSanitizerTest extends TestCase
         yield 'immagine esterna http' => ['<img src="http://images.example.org/foto.jpg" alt="">'];
         yield 'formaction' => ['<button formaction="javascript:alert(1)">x</button>'];
         yield 'details ontoggle' => ['<details open ontoggle="alert(1)"><summary>x</summary></details>'];
+        yield 'audio da host non ammesso' => ['<audio src="https://evil.example/a.mp3" controls></audio>'];
+        yield 'audio http' => ['<audio src="http://audio.example.org/a.mp3" controls></audio>'];
+        yield 'video con onplay' => ['<video src="media/2026/11/x/original.mp4" onplay="alert(1)" controls></video>'];
+        yield 'video poster esterno' => ['<video src="media/2026/11/x/original.mp4" poster="https://tracker.example/p.jpg"></video>'];
         yield 'target non ammesso' => ['<a href="https://example.org" target="_parent">x</a>'];
     }
 
@@ -92,7 +98,7 @@ final class HtmlSanitizerTest extends TestCase
 
         foreach (['<script', 'javascript:', 'vbscript:', 'data:', 'onerror', 'onload', 'onclick', 'onmouseover', 'ontoggle',
             'style=', '<style', 'expression(', '<object', '<embed', '<form', '<input', '<meta', '<base', '<svg', 'srcdoc',
-            'evil.example', 'tracker.example', 'http://images', 'http://www.youtube', 'formaction', '_parent', '<math'] as $forbidden) {
+            'evil.example', 'tracker.example', 'http://images', 'http://www.youtube', 'formaction', '_parent', '<math', 'onplay', 'http://audio'] as $forbidden) {
             self::assertStringNotContainsString($forbidden, $clean, "Payload: {$payload}");
         }
     }
@@ -118,6 +124,35 @@ final class HtmlSanitizerTest extends TestCase
     }
 
     #[Test]
+    public function conservaAudioEVideo(): void
+    {
+        $clean = $this->purify('<audio src="media/2026/12/abc/original.mp3" controls="controls" preload="metadata" loop></audio>'
+            . '<audio src="https://audio.example.org/brano.ogg" controls></audio>'
+            . '<video src="media/2026/12/abc/original.mp4" controls poster="media/2026/12/def/medium.jpg" width="640" height="360"></video>');
+
+        foreach (['<audio src="media/2026/12/abc/original.mp3"', 'preload="metadata"', 'loop="loop"', '</audio>',
+            'src="https://audio.example.org/brano.ogg"', '<video src="media/2026/12/abc/original.mp4"', 'poster="media/2026/12/def/medium.jpg"', '</video>'] as $expected) {
+            self::assertStringContainsString($expected, $clean);
+        }
+    }
+
+    #[Test]
+    public function audioDaHostNonAmmessoDaUnErroreParlante(): void
+    {
+        try {
+            $this->sanitizer->purifyField('body_html', '<audio src="https://evil.example/a.mp3"></audio>', [], [], self::MEDIA_HOSTS);
+            self::fail('Attesa ValidationException');
+        } catch (ValidationException $e) {
+            self::assertStringContainsString('evil.example', $e->errors['body_html']);
+            self::assertStringContainsString('Impostazioni', $e->errors['body_html']);
+        }
+        self::assertNull(HtmlSanitizer::mediaUrlError('media/2026/12/abc/original.mp3', []));
+        self::assertNull(HtmlSanitizer::mediaUrlError('https://AUDIO.example.org/x.mp3', self::MEDIA_HOSTS));
+        self::assertNotNull(HtmlSanitizer::mediaUrlError('http://audio.example.org/x.mp3', self::MEDIA_HOSTS));
+        self::assertNotNull(HtmlSanitizer::mediaUrlError('//evil.example/x.mp3', self::MEDIA_HOSTS));
+    }
+
+    #[Test]
     public function classiNonAmmesseVengonoTolte(): void
     {
         self::assertSame('<p class="align-center">x</p>', $this->purify('<p class="align-center evil-overlay">x</p>'));
@@ -126,7 +161,7 @@ final class HtmlSanitizerTest extends TestCase
     #[Test]
     public function senzaHostAmmessiNessunIframe(): void
     {
-        self::assertSame('', $this->sanitizer->purify('<iframe src="https://www.youtube-nocookie.com/embed/abc"></iframe>', [], []));
+        self::assertSame('', $this->sanitizer->purify('<iframe src="https://www.youtube-nocookie.com/embed/abc"></iframe>', [], [], []));
     }
 
     #[Test]

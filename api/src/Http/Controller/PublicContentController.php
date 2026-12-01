@@ -14,25 +14,20 @@ use MyCms\Http\Json;
 use MyCms\Http\Pagination;
 use MyCms\Http\Presenter\ContentPresenter;
 use MyCms\Http\Presenter\MediaPresenter;
-use MyCms\Infrastructure\Persistence\ArticleRepository;
 use MyCms\Infrastructure\Persistence\TagRepository;
 use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 
 /**
- * API pubbliche dei contenuti (§7): articoli, visite, categorie, tag e ricerca. Tutto è filtrato per
- * stato di pubblicazione e accesso dell'utente corrente.
+ * API pubbliche dei contenuti (§7): articoli, categorie, tag, ricerca e album. Tutto è filtrato per
+ * stato di pubblicazione e accesso dell'utente corrente. Le visite sono in VisitController (P22).
  */
 final readonly class PublicContentController
 {
     use RequestHelpers;
 
-    public const HITS_SESSION_KEY = 'article_hits';
-    private const MAX_TRACKED_HITS = 500;
-
     public function __construct(
         private PublicArticles $articles,
-        private ArticleRepository $repository,
         private TagRepository $tags,
         private ContentIndex $index,
         private ContentPresenter $presenter,
@@ -70,28 +65,6 @@ final readonly class PublicContentController
     public function article(Request $request, Response $response, array $args): Response
     {
         return Json::respond($response, $this->presenter->article($this->visibleArticle($request, self::intArg($args, 'id'))));
-    }
-
-    /**
-     * POST /api/articles/{id}/hit: una visita per sessione e articolo (P6). Risponde con il totale.
-     *
-     * @param array<string, mixed> $args
-     */
-    public function hit(Request $request, Response $response, array $args): Response
-    {
-        $article = $this->visibleArticle($request, self::intArg($args, 'id'));
-        $session = self::session($request);
-        $seen = $session->get(self::HITS_SESSION_KEY, []);
-        $seen = \is_array($seen) ? array_values(array_filter($seen, \is_int(...))) : [];
-        $hits = $article->hits;
-        if (!\in_array($article->id, $seen, true)) {
-            $this->repository->incrementHits($article->id);
-            ++$hits;
-            $seen[] = $article->id;
-            $session->set(self::HITS_SESSION_KEY, \array_slice($seen, -self::MAX_TRACKED_HITS));
-        }
-
-        return Json::respond($response, ['id' => $article->id, 'hits' => $hits]);
     }
 
     /**

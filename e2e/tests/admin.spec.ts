@@ -48,8 +48,9 @@ test.describe('amministrazione', () => {
       await page.getByRole('button', { name: 'Salva', exact: true }).click();
       await expect(page).toHaveURL(/\/admin\/album\/\d+$/);
       await page.getByTestId('upload-input').first().setInputFiles([
-        { name: 'prima.png', mimeType: 'image/png', buffer: PNG },
-        { name: 'seconda.png', mimeType: 'image/png', buffer: PNG },
+        // Nomi con il timbro del test: i progetti radice e sottocartella girano in parallelo.
+        { name: `prima-${stamp}.png`, mimeType: 'image/png', buffer: PNG },
+        { name: `seconda-${stamp}.png`, mimeType: 'image/png', buffer: PNG },
       ]);
       // A upload finito l'album viene ricaricato con le nuove foto.
       await expect(page.getByRole('heading', { name: 'Foto (2)' })).toBeVisible({ timeout: 20_000 });
@@ -65,7 +66,7 @@ test.describe('amministrazione', () => {
       await editor.pressSequentially('Testo scritto dal test end-to-end.');
       await page.getByRole('button', { name: 'Immagine dalla media library' }).click();
       const picker = page.getByRole('dialog', { name: "Scegli un'immagine" });
-      await picker.getByRole('button', { name: /seconda\.png/ }).first().click();
+      await picker.getByRole('button', { name: new RegExp(`seconda-${stamp}\\.png`) }).first().click();
       await expect(editor.locator('figure img')).toHaveCount(1);
       await page.getByRole('combobox', { name: 'Stato', exact: true }).selectOption('published');
       await page.getByRole('button', { name: 'Salva', exact: true }).click();

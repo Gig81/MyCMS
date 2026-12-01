@@ -96,6 +96,33 @@ export const Embed = Node.create({
   },
 });
 
+/**
+ * Audio o video (P19): file della media library (src relativo) o https da content.media_hosts, verificato
+ * dal server. Sul sito diventa il player con play, pausa, stop, ripeti e barra di avanzamento.
+ */
+export const MediaFile = Node.create({
+  name: 'mediaFile',
+  group: 'block',
+  atom: true,
+  draggable: true,
+  addAttributes() {
+    return { kind: { default: 'audio' }, src: { default: '' } };
+  },
+  parseHTML() {
+    return (['audio', 'video'] as const).map((kind) => ({
+      tag: `${kind}[src]`,
+      getAttrs: (element: HTMLElement) => ({ kind, src: element.getAttribute('src') ?? '' }),
+    }));
+  },
+  renderHTML({ node }) {
+    const attrs = node.attrs as { kind: 'audio' | 'video'; src: string };
+    return [
+      attrs.kind === 'video' ? 'video' : 'audio',
+      { src: attrs.src, controls: 'controls', preload: 'metadata' },
+    ];
+  },
+});
+
 /** Separatore "Leggi tutto" (A4): esiste solo nell'editor, al salvataggio divide intro e corpo. */
 export const ReadMore = Node.create({
   name: 'readMore',

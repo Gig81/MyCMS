@@ -12,7 +12,7 @@ use MyCms\Infrastructure\Database\Database;
 
 final readonly class MenuItemRepository
 {
-    private const COLUMNS = 'id, parent_id, title, slug, path, type, target_id, url, is_published, access, ordering, show_in_nav';
+    private const COLUMNS = 'id, parent_id, title, slug, path, type, target_id, url, is_published, access, ordering, show_in_nav, sidebar';
 
     public function __construct(private Database $db) {}
 
@@ -117,6 +117,7 @@ final readonly class MenuItemRepository
             access: Access::from(Row::string($row, 'access')),
             ordering: Row::int($row, 'ordering'),
             showInNav: Row::bool($row, 'show_in_nav'),
+            sidebar: Row::nullableJson($row, 'sidebar'),
         );
     }
 }

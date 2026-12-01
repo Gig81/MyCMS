@@ -18,11 +18,13 @@ use MyCms\Http\Controller\Admin\SettingsController;
 use MyCms\Http\Controller\Admin\SystemController;
 use MyCms\Http\Controller\Admin\TagController;
 use MyCms\Http\Controller\Admin\UserController;
+use MyCms\Http\Controller\Admin\VisitAdminController;
 use MyCms\Http\Controller\AuthController;
 use MyCms\Http\Controller\ContactController;
 use MyCms\Http\Controller\PublicContentController;
 use MyCms\Http\Controller\SetupController;
 use MyCms\Http\Controller\SiteController;
+use MyCms\Http\Controller\VisitController;
 use MyCms\Http\Middleware\RequireAdminMiddleware;
 use Psr\Container\ContainerInterface;
 use Slim\App;
@@ -43,7 +45,6 @@ return static function (App $app): void {
     $app->get('/api/resolve', [SiteController::class, 'resolve']);
     $app->get('/api/articles', [PublicContentController::class, 'articles']);
     $app->get("/api/articles/{$id}", [PublicContentController::class, 'article']);
-    $app->post("/api/articles/{$id}/hit", [PublicContentController::class, 'hit']);
     $app->get("/api/categories/{$id}", [PublicContentController::class, 'category']);
     $app->get('/api/tags/{slug:[a-z0-9-]+}', [PublicContentController::class, 'tag']);
     $app->get('/api/search', [PublicContentController::class, 'search']);
@@ -51,6 +52,8 @@ return static function (App $app): void {
     $app->post('/api/contact', [ContactController::class, 'submit']);
     $app->get('/api/albums', [PublicContentController::class, 'albums']);
     $app->get('/api/albums/{slug:[a-z0-9-]+}', [PublicContentController::class, 'album']);
+    $app->get('/api/visits', [VisitController::class, 'summary']);
+    $app->post('/api/visits', [VisitController::class, 'record']);
 
     $app->group('/api/auth', function (RouteCollectorProxy $auth): void {
         $auth->get('/csrf', [AuthController::class, 'csrf']);
@@ -102,6 +105,9 @@ return static function (App $app): void {
         $admin->put("/contact-messages/{$id}", [ContactMessageController::class, 'update']);
         $admin->delete("/contact-messages/{$id}", [ContactMessageController::class, 'delete']);
         $admin->post("/contact-messages/{$id}/resend", [ContactMessageController::class, 'resend']);
+
+        $admin->get('/visits', [VisitAdminController::class, 'index']);
+        $admin->post('/visits/reset', [VisitAdminController::class, 'reset']);
 
         $admin->get('/system/migrations', [SystemController::class, 'migrations']);
         $admin->post('/system/migrate', [SystemController::class, 'migrate']);

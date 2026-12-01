@@ -21,6 +21,7 @@ final readonly class Settings
         'home.slides' => [],
         'content.iframe_hosts' => ['www.youtube-nocookie.com', 'www.youtube.com', 'player.vimeo.com', 'www.openstreetmap.org'],
         'content.image_hosts' => [],
+        'content.media_hosts' => [],
         'seo.default_description' => '',
         'social.links' => [],
         'contact.recipient_email' => '',

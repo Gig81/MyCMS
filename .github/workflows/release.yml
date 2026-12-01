@@ -31,6 +31,8 @@ jobs:
           extensions: gd, intl, pdo_mysql, zip, exif, sodium
           coverage: none
           tools: composer:v2
+      - name: Database dei paesi (DB-IP Lite, contatore visite P22)
+        run: bash tools/geoip/download.sh
       - name: Pacchetto di deploy
         run: bash tools/package/build.sh "${GITHUB_REF_NAME}"
       - name: Installazione da zero del pacchetto

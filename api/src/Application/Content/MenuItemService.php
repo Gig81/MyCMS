@@ -6,6 +6,7 @@ namespace MyCms\Application\Content;
 
 use MyCms\Application\Exception\ApiException;
 use MyCms\Application\Exception\ValidationException;
+use MyCms\Application\Media\MediaUsageTracker;
 use MyCms\Domain\Clock;
 use MyCms\Domain\Content\ContentPath;
 use MyCms\Domain\Content\MenuItem;
@@ -27,19 +28,24 @@ final readonly class MenuItemService
         private MenuItemRepository $items,
         private ContentChanges $changes,
         private Database $db,
+        private ContentSidebar $sidebar,
+        private MediaUsageTracker $usage,
         private Clock $clock,
     ) {}
 
     public function create(MenuItemData $data, ?int $actorId): MenuItem
     {
         $this->validate($data, null);
-        $id = $this->changes->apply($actorId, 'create', 'menu_item', function () use ($data): int {
+        $sidebar = $this->sidebar->normalize($data->hasSidebar ? $data->sidebar : null);
+        $id = $this->changes->apply($actorId, 'create', 'menu_item', function () use ($data, $sidebar): int {
             $id = $this->items->insert($this->values($data) + [
                 'parent_id' => $data->parentId,
                 'ordering' => $this->items->nextOrdering($data->parentId),
                 'path' => '~new',
+                'sidebar' => $sidebar['json'],
             ], $this->clock->now());
             $this->rewritePaths();
+            $this->usage->sync('menu_item', $id, $sidebar['html'], $sidebar['media_ids']);
 
             return $id;
         });
@@ -55,9 +61,17 @@ final readonly class MenuItemService
         if ($data->parentId !== $item->parentId) {
             $values['ordering'] = $this->items->nextOrdering($data->parentId);
         }
-        $this->changes->apply($actorId, 'update', 'menu_item', function () use ($item, $values): int {
+        $sidebar = null;
+        if ($data->hasSidebar) {
+            $sidebar = $this->sidebar->normalize($data->sidebar);
+            $values['sidebar'] = $sidebar['json'];
+        }
+        $this->changes->apply($actorId, 'update', 'menu_item', function () use ($item, $values, $sidebar): int {
             $this->items->update($item->id, $values, $this->clock->now());
             $this->rewritePaths();
+            if ($sidebar !== null) {
+                $this->usage->sync('menu_item', $item->id, $sidebar['html'], $sidebar['media_ids']);
+            }
 
             return $item->id;
         });
@@ -73,6 +87,7 @@ final readonly class MenuItemService
         }
         $this->changes->apply($actorId, 'delete', 'menu_item', function () use ($item): int {
             $this->items->delete($item->id);
+            $this->usage->clear('menu_item', $item->id);
 
             return $item->id;
         });

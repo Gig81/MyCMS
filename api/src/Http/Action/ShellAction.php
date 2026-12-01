@@ -125,6 +125,8 @@ final readonly class ShellAction
             'type' => $resolution->type,
             'data' => $resolution->data === [] ? new \stdClass() : $resolution->data,
             'meta' => $meta,
+            'sidebar' => $resolution->sidebar,
+            'visit' => $resolution->visit,
         ], [
             'title' => $pageTitle,
             'description' => $meta['description'],
@@ -186,14 +188,16 @@ final readonly class ShellAction
         return $response;
     }
 
-    /** CSP della shell (§9.1): iframe e immagini esterne solo dalle allowlist delle impostazioni. */
+    /** CSP della shell (§9.1): iframe, immagini, audio e video esterni solo dalle allowlist delle impostazioni. */
     private function contentSecurityPolicy(bool $withAllowlists = true): string
     {
         $https = static fn(array $hosts): string => implode('', array_map(static fn(string $h): string => ' https://' . $h, $hosts));
         $images = $withAllowlists ? $this->settings->stringList('content.image_hosts') : [];
         $frames = $withAllowlists ? $this->settings->stringList('content.iframe_hosts') : [];
+        $media = $withAllowlists ? $this->settings->stringList('content.media_hosts') : [];
 
         return "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" . $https($images)
+            . "; media-src 'self'" . $https($media)
             . "; frame-src 'self'" . $https($frames)
             . "; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'";
     }

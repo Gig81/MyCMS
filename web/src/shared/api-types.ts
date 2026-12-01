@@ -336,19 +336,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  '/api/articles/{id}/hit': {
+  '/api/visits': {
     parameters: {
       query?: never;
       header?: never;
-      path: {
-        id: components['parameters']['Id'];
-      };
+      path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** Totale delle visite del sito e paesi principali (P22) */
+    get: operations['getVisitSummary'];
     put?: never;
-    /** Registra una visita (una per sessione e articolo, P6) */
-    post: operations['hitArticle'];
+    /**
+     * Registra la visita di una pagina (P22)
+     * @description `token` è il campo `visit` della risoluzione della pagina (firmato dal server). Una visita conta una
+     *     volta al giorno per visitatore (hash giornaliero di IP e user agent, mai salvati) e pagina; non contano
+     *     bot, prefetch, richieste da altri siti e amministratori. Senza token CSRF (§9.1): i visitatori anonimi
+     *     non ricevono sessioni né cookie.
+     */
+    post: operations['recordVisit'];
     delete?: never;
     options?: never;
     head?: never;
@@ -562,12 +567,14 @@ export interface paths {
     get: operations['adminListMedia'];
     put?: never;
     /**
-     * Carica un'immagine (una per richiesta, M2)
-     * @description JPEG, PNG, GIF o WebP riconosciuti dal contenuto, con estensione coerente; al massimo 15 MB e
+     * Carica un'immagine, un audio o un video (uno per richiesta, M2)
+     * @description Immagini: JPEG, PNG, GIF o WebP riconosciuti dal contenuto, con estensione coerente; al massimo 15 MB e
      *     2560 × 2560 pixel (il client ridimensiona prima). L'immagine viene ricodificata senza metadati,
      *     con l'orientamento EXIF applicato; varianti thumb (400), medium (1024) e large (2048) nel formato
      *     originale e in WebP, senza ingrandimenti. Con `album_id` la foto viene aggiunta in fondo all'album.
      *     Memoria insufficiente: 422 `insufficient-memory`.
+     *     Audio (MP3, WAV, OGG, M4A, AAC, FLAC) e video (MP4, WebM), M7: al massimo 30 MB, salvati così come sono
+     *     (solo la variante original, larghezza e altezza 0); non si possono aggiungere a un album.
      */
     post: operations['adminUploadMedia'];
     delete?: never;
@@ -1061,6 +1068,43 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/admin/visits': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Contatori di visita, paesi e totale del sito (A20) */
+    get: operations['adminListVisits'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/visits/reset': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Azzera contatori di visita (A20)
+     * @description `subjects`: soggetti da azzerare ("article:12", "category:3", "home", "site" = totale, "countries" = paesi); `all: true` azzera tutto.
+     */
+    post: operations['adminResetVisits'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/admin/audit-log': {
     parameters: {
       query?: never;
@@ -1245,6 +1289,7 @@ export interface components {
     };
     AdminArticle: components['schemas']['AdminArticleSummary'] & {
       body_html: string;
+      sidebar: components['schemas']['ContentSidebar'];
     };
     ArticleInput: {
       title: string;
@@ -1265,6 +1310,7 @@ export interface components {
        */
       published_at?: string | null;
       meta_description?: string;
+      sidebar?: components['schemas']['ContentSidebarInput'];
       /** @description Id di tag esistenti o titoli (creati se non esiste un tag con lo stesso slug) */
       tags?: (number | string)[];
     };
@@ -1341,6 +1387,9 @@ export interface components {
       access: components['schemas']['Access'];
       ordering: number;
       show_in_nav: boolean;
+      sidebar: components['schemas']['ContentSidebar'];
+      /** @description Soggetto del contatore visite della pagina (P22), es. "category:3" */
+      visit_subject: string | null;
     };
     MenuItemList: {
       data: components['schemas']['MenuItem'][];
@@ -1363,6 +1412,7 @@ export interface components {
       access?: components['schemas']['Access'];
       /** @default true */
       show_in_nav: boolean;
+      sidebar?: components['schemas']['ContentSidebarInput'];
     };
     NavItem: {
       id: number;
@@ -1374,7 +1424,17 @@ export interface components {
       children: components['schemas']['NavItem'][];
     };
     /** @enum {string} */
-    BlockType: 'html' | 'latest_articles' | 'login' | 'social_links';
+    BlockType:
+      | 'html'
+      | 'latest_articles'
+      | 'login'
+      | 'social_links'
+      | 'iframe'
+      | 'audio'
+      | 'video'
+      | 'image'
+      | 'gallery'
+      | 'visit_counter';
     /** @enum {string} */
     BlockPosition: 'sidebar' | 'footer';
     Block: {
@@ -1392,10 +1452,25 @@ export interface components {
       /** Format: date-time */
       updated_at: string;
     };
-    /** @description Solo per latest_articles: count (1–20, default 5) e category_ids (vuoto = tutte) */
+    /**
+     * @description Dipende dal tipo: latest_articles (count 1–20, default 5; category_ids, vuoto = tutte); iframe (url https
+     *     verso content.iframe_hosts, height 100–1200); audio e video (media_id della media library oppure url https
+     *     verso content.media_hosts, caption; per video poster_media_id); image (media_id, caption, link); gallery
+     *     (media_ids, 1–30 immagini); visit_counter (show_page, show_total, show_countries).
+     */
     BlockConfig: {
       count?: number;
       category_ids?: number[];
+      url?: string;
+      height?: number;
+      media_id?: number | null;
+      poster_media_id?: number | null;
+      media_ids?: number[];
+      caption?: string;
+      link?: string;
+      show_page?: boolean;
+      show_total?: boolean;
+      show_countries?: boolean;
     };
     BlockInput: {
       title: string;
@@ -1426,6 +1501,100 @@ export interface components {
         /** Format: date-time */
         published_at: string | null;
       }[];
+      /** @description Solo per iframe */
+      iframe?: {
+        url: string;
+        height: number;
+      };
+      /** @description Solo per audio e video: url del file (relativo "/media/..." o https esterno) e locandina */
+      media?: {
+        url: string;
+        poster: string | null;
+      };
+      /** @description Per audio, video e image */
+      caption?: string;
+      image?: components['schemas']['Image'];
+      /** @description Solo per image: path interno o URL; vuoto = nessun link */
+      link?: string;
+      /** @description Solo per gallery */
+      images?: components['schemas']['Image'][];
+      /** @description Solo per visit_counter */
+      visits?: {
+        show_page: boolean;
+        show_total: boolean;
+        show_countries: boolean;
+      };
+    };
+    /** @description Widget della colonna destra di un contenuto (P21), con gli stessi tipi e la stessa configurazione dei blocchi */
+    SidebarBlock: {
+      type: components['schemas']['BlockType'];
+      title: string;
+      show_title: boolean;
+      config: components['schemas']['BlockConfig'];
+      /** @description Solo per html; sanitizzato al salvataggio */
+      content_html: string;
+    };
+    /** @description Colonna destra personalizzata (P21): append = widget sopra i blocchi globali, replace = al loro posto; show_visits false nasconde il contatore visite globale */
+    ContentSidebar: {
+      /** @enum {string} */
+      mode: 'append' | 'replace';
+      show_visits: boolean;
+      blocks: components['schemas']['SidebarBlock'][];
+    };
+    /** @description Assente = invariata; null = quella di default */
+    ContentSidebarInput: null | {
+      /** @enum {string} */
+      mode?: 'append' | 'replace';
+      show_visits?: boolean;
+      blocks?: {
+        type: components['schemas']['BlockType'];
+        title?: string;
+        show_title?: boolean;
+        config?: components['schemas']['BlockConfig'];
+        content_html?: string;
+      }[];
+    };
+    /** @description Colonna destra della pagina nella forma pubblica; null = solo i blocchi globali */
+    PageSidebar: null | {
+      /** @enum {string} */
+      mode: 'append' | 'replace';
+      show_visits: boolean;
+      /** @description Widget con id negativi (-1, -2, ...) */
+      blocks: components['schemas']['PublicBlock'][];
+    };
+    VisitCountry: {
+      /** @description Codice ISO 3166-1 alpha-2 */
+      country: string;
+      hits: number;
+    };
+    VisitSummary: {
+      /** @description Visitatori unici giornalieri dall'ultimo azzeramento */
+      site: number;
+      countries: components['schemas']['VisitCountry'][];
+    };
+    VisitResult: components['schemas']['VisitSummary'] & {
+      /** @description La visita è stata contata (prima del giorno per questo visitatore) */
+      counted: boolean;
+      /** @description Visite della pagina */
+      page: number | null;
+    };
+    AdminVisits: {
+      data: {
+        subject: string;
+        /** @enum {string} */
+        type: 'article' | 'category' | 'album' | 'tag' | 'home' | 'album_index' | 'contact';
+        title: string;
+        url: string | null;
+        hits: number;
+      }[];
+      site: {
+        hits: number;
+        /** Format: date-time */
+        reset_at: string | null;
+      };
+      countries: components['schemas']['VisitCountry'][];
+      /** @description Il database dei paesi (DB-IP Lite) è installato */
+      geoip_available: boolean;
     };
     SocialLink: {
       /** @enum {string} */
@@ -1468,6 +1637,8 @@ export interface components {
       'content.iframe_hosts': string[];
       /** @description Host https ammessi per le immagini esterne */
       'content.image_hosts': string[];
+      /** @description Host https ammessi per audio e video esterni */
+      'content.media_hosts': string[];
       'seo.default_description': string;
       'social.links': components['schemas']['SocialLink'][];
       'contact.recipient_email': string;
@@ -1483,6 +1654,7 @@ export interface components {
       'home.slides'?: components['schemas']['HomeSlide'][];
       'content.iframe_hosts'?: string[];
       'content.image_hosts'?: string[];
+      'content.media_hosts'?: string[];
       'seo.default_description'?: string;
       'social.links'?: components['schemas']['SocialLink'][];
       'contact.recipient_email'?: string;
@@ -1584,6 +1756,9 @@ export interface components {
         article: components['schemas']['Article'] | null;
       };
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     ResolvedArticle: {
       /** @enum {string} */
@@ -1592,6 +1767,9 @@ export interface components {
         article: components['schemas']['Article'];
       };
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     ResolvedCategory: {
       /** @enum {string} */
@@ -1608,6 +1786,9 @@ export interface components {
         meta: components['schemas']['PageListMeta'];
       };
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     ResolvedTag: {
       /** @enum {string} */
@@ -1618,6 +1799,9 @@ export interface components {
         meta: components['schemas']['PageListMeta'];
       };
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     ResolvedSearch: {
       /** @enum {string} */
@@ -1628,6 +1812,9 @@ export interface components {
         meta: components['schemas']['PageListMeta'];
       };
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     ResolvedAlbumIndex: {
       /** @enum {string} */
@@ -1636,6 +1823,9 @@ export interface components {
         albums: components['schemas']['AlbumSummary'][];
       };
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     ResolvedAlbum: {
       /** @enum {string} */
@@ -1644,6 +1834,9 @@ export interface components {
         album: components['schemas']['Album'];
       };
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     ResolvedContact: {
       /** @enum {string} */
@@ -1655,6 +1848,9 @@ export interface components {
         social_links: components['schemas']['SocialLink'][];
       };
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     /** @description Pagine dell'applicazione senza dati (login, reimpostazione della password) */
     ResolvedPage: {
@@ -1662,6 +1858,9 @@ export interface components {
       type: 'login' | 'password_reset';
       data: Record<string, never>;
       meta: components['schemas']['ResolveMeta'];
+      sidebar: components['schemas']['PageSidebar'];
+      /** @description Token per POST /api/visits (P22); null = pagina non contata */
+      visit: string | null;
     };
     ImageVariant: {
       width: number;
@@ -1685,14 +1884,41 @@ export interface components {
         large?: components['schemas']['ImageVariant'];
       };
     };
-    Media: components['schemas']['Image'] & {
+    /** @enum {string} */
+    MediaKind: 'image' | 'audio' | 'video';
+    /** @description Elemento della media library. Per audio e video (M7) larghezza e altezza sono 0 e c'è solo la variante original */
+    Media: {
+      id: number;
+      alt: string;
+      width: number;
+      height: number;
+      variants: {
+        original: components['schemas']['ImageVariant'];
+        thumb?: components['schemas']['ImageVariant'];
+        medium?: components['schemas']['ImageVariant'];
+        large?: components['schemas']['ImageVariant'];
+      };
+      kind: components['schemas']['MediaKind'];
       original_name: string;
       /** @enum {string} */
-      mime: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
+      mime:
+        | 'image/jpeg'
+        | 'image/png'
+        | 'image/gif'
+        | 'image/webp'
+        | 'audio/mpeg'
+        | 'audio/wav'
+        | 'audio/ogg'
+        | 'audio/mp4'
+        | 'audio/aac'
+        | 'audio/flac'
+        | 'audio/webm'
+        | 'video/mp4'
+        | 'video/webm';
       bytes: number;
-      /** @description URL dell'originale ricodificato */
+      /** @description URL dell'originale (per audio e video il file caricato) */
       url: string;
-      /** @description Valore per src nei contenuti HTML (relativo, es. media/2026/11/<uuid>/medium.jpg) */
+      /** @description Valore per src nei contenuti HTML (relativo, es. media/2026/11/<uuid>/medium.jpg o .../original.mp3) */
       html_src: string;
       usage_count: number | null;
       uploaded_by: number | null;
@@ -1703,7 +1929,7 @@ export interface components {
     };
     MediaUsage: {
       /** @enum {string} */
-      entity_type: 'article' | 'block' | 'settings' | 'album' | 'album_cover';
+      entity_type: 'article' | 'block' | 'menu_item' | 'settings' | 'album' | 'album_cover';
       entity_id: number;
       title: string;
     };
@@ -2409,34 +2635,51 @@ export interface operations {
       404: components['responses']['Problem'];
     };
   };
-  hitArticle: {
+  getVisitSummary: {
     parameters: {
       query?: never;
-      header: {
-        'X-CSRF-Token': components['parameters']['CsrfHeader'];
-      };
-      path: {
-        id: components['parameters']['Id'];
-      };
+      header?: never;
+      path?: never;
       cookie?: never;
     };
     requestBody?: never;
     responses: {
-      /** @description Totale delle visite */
+      /** @description Contatori */
       200: {
         headers: {
           [name: string]: unknown;
         };
         content: {
-          'application/json': {
-            id: number;
-            hits: number;
-          };
+          'application/json': components['schemas']['VisitSummary'];
         };
       };
-      401: components['responses']['Problem'];
-      403: components['responses']['Problem'];
-      404: components['responses']['Problem'];
+    };
+  };
+  recordVisit: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          token: string;
+        };
+      };
+    };
+    responses: {
+      /** @description Contatori dopo la visita */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['VisitResult'];
+        };
+      };
+      422: components['responses']['ValidationProblem'];
     };
   };
   getCategory: {
@@ -2767,8 +3010,10 @@ export interface operations {
       query?: {
         /** @description Testo cercato nel nome originale e nell'alt */
         q?: string;
-        /** @description Solo immagini non usate */
+        /** @description Solo media non usati */
         unused?: '1' | 'true';
+        /** @description Solo immagini, audio o video */
+        kind?: components['schemas']['MediaKind'];
         page?: components['parameters']['Page'];
         per_page?: components['parameters']['PerPage'];
       };
@@ -4124,6 +4369,56 @@ export interface operations {
         content: {
           'application/json': components['schemas']['Settings'];
         };
+      };
+      422: components['responses']['ValidationProblem'];
+    };
+  };
+  adminListVisits: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Contatori dal più alto (al massimo 500 articoli) */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AdminVisits'];
+        };
+      };
+      401: components['responses']['Problem'];
+      403: components['responses']['Problem'];
+    };
+  };
+  adminResetVisits: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': {
+          subjects?: string[];
+          all?: boolean;
+        };
+      };
+    };
+    responses: {
+      /** @description Contatori azzerati */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       422: components['responses']['ValidationProblem'];
     };

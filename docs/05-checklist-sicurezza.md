@@ -29,7 +29,8 @@ d'installazione, **C** revisione del codice.
 |---|---|
 | Token per sessione su ogni metodo non-GET delle API (`X-CSRF-Token`) | T `CsrfTest::ogniMetodoNonGetDelleApiRichiedeIlToken` (tutte le rotte registrate) |
 | Login con token da `GET /api/auth/csrf`; token di un'altra sessione rifiutato | T `CsrfTest::ilLoginSenzaTokenVieneRifiutato`, `…ilTokenDiUnAltraSessioneNonVale` |
-| Unica eccezione `POST /api/setup`, protetto da `SETUP_TOKEN`, monouso e con rate limit | T `SetupTest` (7 test); S setup dal form e `/api/setup` → 404 dopo |
+| Eccezione `POST /api/setup`, protetto da `SETUP_TOKEN`, monouso e con rate limit | T `SetupTest` (7 test); S setup dal form e `/api/setup` → 404 dopo |
+| Eccezione `POST /api/visits` (P22): niente sessione né cookie, solo token firmati dal server, conta solo richieste dallo stesso sito, mai da bot o admin | T `VisitTest::nessunCookieNeTokenCsrf`, `…tokenNonValido`, `…botPrefetchAltriSitiEAmministratoriNonContano` |
 
 ## Password e accessi
 
@@ -49,8 +50,11 @@ d'installazione, **C** revisione del codice.
 |---|---|
 | HTMLPurifier su ogni campo `*_html` al salvataggio | T `HtmlSanitizerTest::rimuoveIPayloadXss` (set di payload XSS); C `ContentChanges`, servizi di articoli, blocchi, impostazioni, album |
 | `<iframe>` solo https verso `content.iframe_hosts`; immagini esterne solo da `content.image_hosts` | T `HtmlSanitizerTest::senzaHostAmmessiNessunIframe`, `…ancheLeImmaginiDelSitoSonoAmmesse` |
+| `<audio>`/`<video>` e widget audio/video/iframe solo dalla media library o da host in allowlist, con errore esplicito | T `HtmlSanitizerTest::conservaAudioEVideo`, `…audioDaHostNonAmmessoDaUnErroreParlante`; `WidgetsTest::audioEsternoSoloDaHostAmmessi`, `…audioNelTestoDegliArticoli` |
 | Vietati `<script>`, `<object>`, `<embed>`, `on*`, `javascript:` | T `HtmlSanitizerTest::xssPayloads` |
 | Upload: tipo riconosciuto dal contenuto, ricodifica senza metadati, dimensioni limitate, codice in coda rimosso | T `MediaLibraryTest::fileNonValidiRifiutati`, `…unaGifConCodiceInCodaVieneRipulita`, `…jpegConExif…SenzaMetadati` |
+| Upload di audio e video (M7): tipo da `fileinfo` ed estensione coerente, 30 MB, mai negli album | T `WidgetsTest::caricamentoDiAudioEFiltroPerTipo` |
+| Contatore visite: nessun IP salvato (solo hash giornaliero di 16 byte), righe eliminate dopo 2 giorni | T `VisitTest::nessunCookieNeTokenCsrf`, `…laManutenzioneEliminaLeVisiteDeiGiorniPrecedenti` |
 | `media/` non esegue script | C `.htaccess` scritto da `MediaStorage`; S `.htaccess` di `media/` negato e immagine servita come `image/jpeg` |
 | Input JSON senza caratteri di controllo | T `InputTest::rifiutaICaratteriDiControlloSalvoIlTestoMultiriga` |
 
@@ -58,7 +62,7 @@ d'installazione, **C** revisione del codice.
 
 | Requisito | Verifica |
 |---|---|
-| CSP: script solo `'self'`, `frame-src`/`img-src` dalle allowlist, `frame-ancestors 'none'`, `object-src 'none'` | T `HttpBehaviourTest::headerDiSicurezzaSulleRisposteApiESullaShell`, `ShellTest`; S header sulla home |
+| CSP: script solo `'self'`, `frame-src`/`img-src`/`media-src` dalle allowlist, `frame-ancestors 'none'`, `object-src 'none'` | T `HttpBehaviourTest::headerDiSicurezzaSulleRisposteApiESullaShell`, `ShellTest`; S header sulla home |
 | `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Frame-Options: DENY` | T come sopra; S `smoke.spec.ts` |
 | HSTS **senza** `includeSubDomains`, solo in HTTPS | T come sopra; S in HTTPS (`SMOKE_URL=https://…`) |
 | `Permissions-Policy` e `Cross-Origin-Opener-Policy` | T `HttpCacheTest` (header di sicurezza su API e shell) |

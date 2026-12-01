@@ -8,6 +8,7 @@ use MyCms\Application\Content\ContentChanges;
 use MyCms\Application\Exception\ValidationException;
 use MyCms\Application\Media\MediaUsageTracker;
 use MyCms\Domain\Clock;
+use MyCms\Domain\Media\MediaKind;
 use MyCms\Infrastructure\Html\HtmlSanitizer;
 use MyCms\Infrastructure\Persistence\MediaRepository;
 use MyCms\Infrastructure\Persistence\SettingsRepository;
@@ -55,8 +56,14 @@ final readonly class SettingsService
         }
         if (isset($values['home.slides']) && \is_array($values['home.slides'])) {
             $ids = array_column($values['home.slides'], 'media_id');
-            if (\count($this->media->findMany($ids)) !== \count(array_unique($ids))) {
+            $found = $this->media->findMany($ids);
+            if (\count($found) !== \count(array_unique($ids))) {
                 $errors['home.slides'] = 'Una o più immagini delle slide non esistono.';
+            }
+            foreach ($found as $item) {
+                if (MediaKind::fromMime($item->mime) !== MediaKind::Image) {
+                    $errors['home.slides'] = 'Le slide possono contenere solo immagini.';
+                }
             }
         }
         if ($errors !== []) {
@@ -68,9 +75,11 @@ final readonly class SettingsService
         $iframeHosts = $values['content.iframe_hosts'] ?? $current['content.iframe_hosts'];
         /** @var list<string> $imageHosts */
         $imageHosts = $values['content.image_hosts'] ?? $current['content.image_hosts'];
+        /** @var list<string> $mediaHosts */
+        $mediaHosts = $values['content.media_hosts'] ?? $current['content.media_hosts'];
         foreach ($values as $key => $value) {
             if (str_ends_with($key, '_html') && \is_string($value)) {
-                $values[$key] = $this->sanitizer->purify($value, $iframeHosts, $imageHosts);
+                $values[$key] = $this->sanitizer->purifyField($key, $value, $iframeHosts, $imageHosts, $mediaHosts);
             }
         }
 
@@ -114,7 +123,7 @@ final readonly class SettingsService
             'contact.retention_months' => \is_int($value) && $value >= 1 && $value <= 120
                 ? $value
                 : throw ValidationException::field($key, 'Numero di mesi tra 1 e 120.'),
-            'content.iframe_hosts', 'content.image_hosts' => $this->hosts($key, $value),
+            'content.iframe_hosts', 'content.image_hosts', 'content.media_hosts' => $this->hosts($key, $value),
             'home.slides' => $this->slides($key, $value),
             'social.links' => $this->socialLinks($key, $value),
             default => throw ValidationException::field($key, 'Impostazione sconosciuta.'),

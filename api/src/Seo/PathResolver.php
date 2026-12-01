@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace MyCms\Seo;
 
+use MyCms\Application\Content\ContentSidebar;
 use MyCms\Application\Content\RedirectService;
 use MyCms\Application\Settings\Settings;
+use MyCms\Application\Site\BlockRenderer;
 use MyCms\Application\Site\ContentIndex;
 use MyCms\Application\Site\PublicAlbums;
 use MyCms\Application\Site\PublicArticles;
+use MyCms\Application\Visit\VisitService;
 use MyCms\Domain\Clock;
 use MyCms\Domain\Content\Access;
 use MyCms\Domain\Content\Article;
@@ -48,6 +51,8 @@ final readonly class PathResolver
         private NotFoundLogRepository $notFound,
         private ContentPresenter $presenter,
         private Settings $settings,
+        private BlockRenderer $blocks,
+        private VisitService $visits,
         private Clock $clock,
     ) {}
 
@@ -81,8 +86,46 @@ final readonly class PathResolver
         if ($resolution->meta !== null && $resolution->meta['canonical'] !== $normalized) {
             return Resolution::redirect(self::encodePath($resolution->meta['canonical']) . ($queryString !== '' ? '?' . $queryString : ''));
         }
+        if ($resolution->type === null) {
+            return $resolution;
+        }
 
-        return $resolution;
+        return $resolution->withPageExtras(
+            $this->sidebar($resolution->storedSidebar, $authenticated),
+            $resolution->subject === null ? null : $this->visits->token($resolution->subject),
+        );
+    }
+
+    /**
+     * Colonna destra della pagina nella forma pubblica (P21), null se quella di default. I widget hanno
+     * id negativi (-1, -2, ...) per non confondersi con i blocchi globali.
+     *
+     * @param array<mixed>|null $stored
+     * @return array{mode: string, show_visits: bool, blocks: list<array<string, mixed>>}|null
+     */
+    private function sidebar(?array $stored, bool $authenticated): ?array
+    {
+        if ($stored === null) {
+            return null;
+        }
+        $sidebar = ContentSidebar::fromStored($stored);
+        $rows = [];
+        foreach ($sidebar['blocks'] as $i => $block) {
+            $rows[] = [
+                'id' => -($i + 1),
+                'title' => $block['title'],
+                'show_title' => $block['show_title'],
+                'type' => $block['type'],
+                'config' => $block['config'],
+                'content_html' => $block['content_html'],
+            ];
+        }
+
+        return [
+            'mode' => $sidebar['mode'],
+            'show_visits' => $sidebar['show_visits'],
+            'blocks' => $this->blocks->render($rows, $authenticated),
+        ];
     }
 
     /**
@@ -127,10 +170,10 @@ final readonly class PathResolver
         }
 
         return match ($item->type) {
-            MenuItemType::Article => $this->articleResolution($this->articles->find((int) $item->targetId, $authenticated)),
+            MenuItemType::Article => $this->articleResolution($this->articles->find((int) $item->targetId, $authenticated), $item),
             MenuItemType::CategoryBlog, MenuItemType::CategoryList => $this->categoryContent((int) $item->targetId, $item, $page, $authenticated),
             MenuItemType::Tag => $this->tag(null, $page, $authenticated, $item),
-            MenuItemType::AlbumIndex => $this->albumIndex($authenticated),
+            MenuItemType::AlbumIndex => $this->albumIndex($authenticated, $item),
             MenuItemType::Album => $this->album(null, $item, $authenticated),
             MenuItemType::Contact => $this->contact($item),
             default => Resolution::notFound(),
@@ -174,7 +217,7 @@ final readonly class PathResolver
             $this->settings->string('site.title'),
             $article === null ? '' : (string) $article['meta_description'],
             '/',
-        ));
+        ), 'home', $item?->sidebar);
     }
 
     private function articleById(string $segment, bool $authenticated): Resolution
@@ -189,7 +232,7 @@ final readonly class PathResolver
     /**
      * @param array{0: ?Article, 1: ?string} $found
      */
-    private function articleResolution(array $found): Resolution
+    private function articleResolution(array $found, ?MenuItem $item = null): Resolution
     {
         [$article, $denial] = $found;
         if ($article === null) {
@@ -203,7 +246,7 @@ final readonly class PathResolver
             $article->metaDescription !== '' ? $article->metaDescription : self::summary($article->introHtml . ' ' . $article->bodyHtml),
             (string) $data['url'],
             $registered,
-        ));
+        ), 'article:' . $article->id, $article->sidebar ?? $item?->sidebar);
     }
 
     private function categoryByPath(string $path, ?MenuItem $item, int $page, bool $authenticated): Resolution
@@ -234,7 +277,7 @@ final readonly class PathResolver
             $category->metaDescription !== '' ? $category->metaDescription : self::summary($category->descriptionHtml),
             $this->index->categoryUrl($category->id),
             $this->index->categoryAccess($category->id) === Access::Registered,
-        ));
+        ), 'category:' . $category->id, $item?->sidebar);
     }
 
     /**
@@ -264,16 +307,16 @@ final readonly class PathResolver
             'tag' => $this->presenter->tagRef($tag),
             'articles' => array_map($this->presenter->articleSummary(...), $articles),
             'meta' => ['page' => $page, 'per_page' => self::PER_PAGE, 'total' => $total],
-        ], $this->meta('Tag: ' . $tag->title, '', $this->index->tagUrl($tag->id, $tag->slug)));
+        ], $this->meta('Tag: ' . $tag->title, '', $this->index->tagUrl($tag->id, $tag->slug)), 'tag:' . $tag->id, $item?->sidebar);
     }
 
-    private function albumIndex(bool $authenticated): Resolution
+    private function albumIndex(bool $authenticated, ?MenuItem $item = null): Resolution
     {
         [$albums, $covers] = $this->albums->index($authenticated);
 
         return Resolution::content('album_index', [
             'albums' => array_map(fn(Album $a): array => $this->mediaPresenter->albumSummary($a, $covers), $albums),
-        ], $this->meta('Album', '', $this->index->albumIndexUrl()));
+        ], $this->meta('Album', '', $this->index->albumIndexUrl()), 'album_index', $item?->sidebar);
     }
 
     private function album(?string $slug, ?MenuItem $item, bool $authenticated): Resolution
@@ -288,7 +331,7 @@ final readonly class PathResolver
             self::summary($album->descriptionHtml),
             $this->index->albumUrl($album->id, $album->slug),
             $album->access === Access::Registered,
-        ));
+        ), 'album:' . $album->id, $item?->sidebar);
     }
 
     private function search(string $query, int $page, bool $authenticated): Resolution
@@ -310,7 +353,7 @@ final readonly class PathResolver
             'intro_html' => $this->settings->string('contact.intro_html'),
             'privacy_html' => $this->settings->string('contact.privacy_html'),
             'social_links' => $this->settings->get('social.links'),
-        ], $this->meta($item->title ?? 'Contatti', '', $this->index->contactUrl()));
+        ], $this->meta($item->title ?? 'Contatti', '', $this->index->contactUrl()), 'contact', $item?->sidebar);
     }
 
     private function page(string $type, string $title, string $canonical): Resolution

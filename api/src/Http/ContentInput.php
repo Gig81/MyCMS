@@ -65,6 +65,8 @@ final class ContentInput
             publishedAt: $input->dateTime('published_at'),
             metaDescription: $input->string('meta_description', required: false, max: 300),
             tags: $references,
+            sidebar: $input->raw('sidebar'),
+            hasSidebar: $input->has('sidebar'),
         );
         $input->validate();
 
@@ -84,6 +86,8 @@ final class ContentInput
             isPublished: $input->bool('is_published', true),
             access: self::access($input),
             showInNav: $input->bool('show_in_nav', true),
+            sidebar: $input->raw('sidebar'),
+            hasSidebar: $input->has('sidebar'),
         );
         $input->validate();
 

@@ -96,11 +96,29 @@ final readonly class Maintenance
                 'DELETE FROM not_found_log WHERE last_seen_at < ?',
                 [Dates::toDb($now->modify('-' . self::NOT_FOUND_RETENTION_DAYS . ' days'))],
             ),
+            'visit_log' => $this->purgeVisitLog(),
             'cache_files' => $this->clearExpiredCache(),
         ];
         $this->logger->info('Manutenzione eseguita', $result);
 
         return $result;
+    }
+
+    /**
+     * Visite già contate (P22): servono solo per il giorno corrente; si tiene anche il precedente per i
+     * fusi orari. Senza la migrazione della tabella (aggiornamento non ancora completato) non fa nulla.
+     */
+    private function purgeVisitLog(): int
+    {
+        $before = $this->clock->now()->setTimezone(new \DateTimeZone($this->config->get('APP_TIMEZONE', 'Europe/Rome')))->modify('-1 day')->format('Y-m-d');
+        try {
+            return $this->db->execute('DELETE FROM visit_log WHERE day < ?', [$before]);
+        } catch (PDOException $e) {
+            if ($e->getCode() === '42S02') {
+                return 0;
+            }
+            throw $e;
+        }
     }
 
     private function retentionMonths(): int

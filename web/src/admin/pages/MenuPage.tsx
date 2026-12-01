@@ -2,6 +2,7 @@ import { useState, type SubmitEvent } from 'react';
 import { sendJson, type Schemas } from '../../shared/api';
 import { withBase } from '../../shared/basePath';
 import styles from '../admin.module.css';
+import { DEFAULT_SIDEBAR, SidebarEditor, type SidebarValue } from '../components/SidebarEditor';
 import { TreeEditor, useTreeKey, type TreeItem } from '../components/TreeEditor';
 import { Checkbox, Select, TextInput } from '../fields';
 import {
@@ -43,6 +44,8 @@ interface Draft {
   is_published: boolean;
   access: Schemas['Access'];
   show_in_nav: boolean;
+  sidebar: SidebarValue;
+  visit_subject: string | null;
 }
 
 /** Selettore della destinazione secondo il tipo di voce (A8). */
@@ -175,6 +178,7 @@ function MenuForm({
         is_published: form.is_published,
         access: form.access,
         show_in_nav: form.show_in_nav,
+        ...(form.type === 'external_url' ? {} : { sidebar: form.sidebar }),
       },
       {
         onSuccess: () => {
@@ -274,6 +278,16 @@ function MenuForm({
             setForm({ ...form, show_in_nav });
           }}
         />
+        {form.type !== 'external_url' && (
+          <SidebarEditor
+            value={form.sidebar}
+            onChange={(sidebar) => {
+              setForm({ ...form, sidebar });
+            }}
+            errors={errors}
+            visitSubject={form.id === null ? null : form.visit_subject}
+          />
+        )}
         {errors.parent_id !== undefined && <Notice kind="error">{errors.parent_id}</Notice>}
         <Button type="submit" variant="primary" disabled={save.isPending}>
           Salva
@@ -313,6 +327,8 @@ export function MenuPage() {
             is_published: true,
             access: 'public',
             show_in_nav: true,
+            sidebar: DEFAULT_SIDEBAR,
+            visit_subject: null,
           }
         : {
             id: item.id,
@@ -325,6 +341,8 @@ export function MenuPage() {
             is_published: item.is_published,
             access: item.access,
             show_in_nav: item.show_in_nav,
+            sidebar: item.sidebar,
+            visit_subject: item.visit_subject,
           },
     );
   };

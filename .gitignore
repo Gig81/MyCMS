@@ -66,3 +66,6 @@ desktop.ini
 
 # --- Pacchetto di deploy (tools/package/build.sh) ---
 /build/
+
+# --- Database dei paesi (tools/geoip/download.sh) ---
+api/resources/geoip/*.mmdb

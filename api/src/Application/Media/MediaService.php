@@ -9,6 +9,8 @@ use MyCms\Application\Exception\ApiException;
 use MyCms\Application\Exception\ValidationException;
 use MyCms\Domain\Clock;
 use MyCms\Domain\Media\Media;
+use MyCms\Domain\Media\MediaKind;
+use MyCms\Infrastructure\Media\AvFileInspector;
 use MyCms\Infrastructure\Media\ImageProcessor;
 use MyCms\Infrastructure\Media\MediaStorage;
 use MyCms\Infrastructure\Persistence\AlbumRepository;
@@ -16,18 +18,22 @@ use MyCms\Infrastructure\Persistence\MediaRepository;
 use Throwable;
 
 /**
- * Media library (A9): upload di un'immagine per richiesta (M2), modifica dell'alt, eliminazione
- * bloccata se il media è in uso. Un upload può aggiungere la foto direttamente a un album (A10).
+ * Media library (A9): upload di un file per richiesta (M2), modifica dell'alt, eliminazione bloccata
+ * se il media è in uso. Le immagini vengono ricodificate (M3, M4); audio e video (M7) sono salvati così
+ * come sono. Un upload di un'immagine può aggiungerla direttamente a un album (A10).
  */
 final readonly class MediaService
 {
     public const MAX_BYTES = 15 * 1024 * 1024;
+    /** Audio e video (M7): sotto i 32 MB di upload_max_filesize/post_max_size dell'hosting (§3). */
+    public const MAX_AV_BYTES = 30 * 1024 * 1024;
     public const ALT_MAX = 500;
 
     public function __construct(
         private MediaRepository $media,
         private AlbumRepository $albums,
         private ImageProcessor $processor,
+        private AvFileInspector $avInspector,
         private MediaStorage $storage,
         private ContentChanges $changes,
         private Clock $clock,
@@ -42,18 +48,32 @@ final readonly class MediaService
         if ($size <= 0 || !is_file($path)) {
             throw ValidationException::field('file', 'File vuoto o mancante.');
         }
-        if ($size > self::MAX_BYTES) {
+        $detected = (new \finfo(FILEINFO_MIME_TYPE))->file($path);
+        $isAv = \is_string($detected) && AvFileInspector::isAvMime($detected);
+        if ($isAv && $size > self::MAX_AV_BYTES) {
+            throw ValidationException::field('file', 'File troppo grande (al massimo 30 MB per audio e video).');
+        }
+        if (!$isAv && $size > self::MAX_BYTES) {
             throw ValidationException::field('file', 'File troppo grande (al massimo 15 MB).');
         }
         if ($albumId !== null && $this->albums->find($albumId) === null) {
             throw ValidationException::field('album_id', 'Album inesistente.');
         }
+        if ($albumId !== null && $isAv) {
+            throw ValidationException::field('file', 'In un album si possono caricare solo immagini.');
+        }
         $originalName = self::cleanName($originalName);
-        $this->processor->inspect($path, $originalName);
+        if ($isAv) {
+            [$avMime, $avExtension] = $this->avInspector->inspect($path, $originalName);
+        } else {
+            $this->processor->inspect($path, $originalName);
+        }
 
         $relative = $this->storage->createDirectory();
         try {
-            $result = $this->processor->process($path, $originalName, $this->storage->absolute($relative));
+            $result = $isAv
+                ? $this->avInspector->store($path, $avMime, $avExtension, $this->storage->absolute($relative))
+                : $this->processor->process($path, $originalName, $this->storage->absolute($relative));
             $id = $this->changes->apply($actorId, 'upload', 'media', function () use ($relative, $originalName, $result, $alt, $actorId, $albumId): int {
                 $id = $this->media->insert([
                     'storage_path' => $relative,
@@ -108,7 +128,23 @@ final readonly class MediaService
 
     public function get(int $id): Media
     {
-        return $this->media->find($id) ?? throw ApiException::notFound('Immagine non trovata.');
+        return $this->media->find($id) ?? throw ApiException::notFound('Media non trovato.');
+    }
+
+    /**
+     * Media esistente del tipo richiesto (per widget, slide e copertine), altrimenti 422 sul campo.
+     */
+    public function requireKind(int $id, MediaKind $kind, string $field): Media
+    {
+        $media = $this->media->find($id);
+        if ($media === null) {
+            throw ValidationException::field($field, 'Media inesistente.');
+        }
+        if (MediaKind::fromMime($media->mime) !== $kind) {
+            throw ValidationException::field($field, 'Il media scelto non è un ' . $kind->label() . '.');
+        }
+
+        return $media;
     }
 
     /** Nome originale senza percorso né caratteri di controllo (serve solo come etichetta). */

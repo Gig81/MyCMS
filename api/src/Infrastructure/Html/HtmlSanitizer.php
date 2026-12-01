@@ -8,6 +8,7 @@ use HTMLPurifier;
 use HTMLPurifier_Config;
 use HTMLPurifier_HTMLDefinition;
 use HTMLPurifier_URIDefinition;
+use MyCms\Application\Exception\ValidationException;
 use MyCms\Application\Settings\Settings;
 use MyCms\Config;
 
@@ -16,7 +17,8 @@ use MyCms\Config;
  *
  * Consentito: il sottoinsieme prodotto dall'editor (A4): paragrafi, H2–H4, enfasi, liste, citazioni,
  * tabelle, link, immagini con didascalia (`figure`), separatore, codice, iframe https solo verso
- * `content.iframe_hosts`. Le immagini esterne sono ammesse solo in https e da `content.image_hosts`;
+ * `content.iframe_hosts`, `audio` e `video` (P19) con file della media library o https da
+ * `content.media_hosts`. Le immagini esterne sono ammesse solo in https e da `content.image_hosts`;
  * quelle con URL relativo (media library) sempre. Niente `style`, script, gestori `on*`, `javascript:`,
  * `data:`, form, `object`/`embed`.
  */
@@ -30,7 +32,8 @@ final class HtmlSanitizer
     private const ALLOWED = 'p,br,h2,h3,h4,strong,b,em,i,u,s,sub,sup,small,mark,code,pre,blockquote,hr,span,div,'
         . 'ul,ol[start],li,a[href|title|target|rel],img[src|alt|width|height|title|loading],figure,figcaption,'
         . 'table,caption,thead,tbody,tfoot,tr,th[colspan|rowspan|scope],td[colspan|rowspan],'
-        . 'iframe[src|width|height|title|frameborder|allowfullscreen],*[class]';
+        . 'iframe[src|width|height|title|frameborder|allowfullscreen],'
+        . 'audio[src|controls|preload|loop|title],video[src|controls|preload|loop|poster|width|height|title],*[class]';
 
     /** @var array<string, HTMLPurifier> istanze per combinazione di allowlist */
     private array $purifiers = [];
@@ -43,34 +46,106 @@ final class HtmlSanitizer
     /**
      * @param list<string>|null $iframeHosts null = `content.iframe_hosts` correnti
      * @param list<string>|null $imageHosts  null = `content.image_hosts` correnti
+     * @param list<string>|null $mediaHosts  null = `content.media_hosts` correnti
      */
-    public function purify(string $html, ?array $iframeHosts = null, ?array $imageHosts = null): string
+    public function purify(string $html, ?array $iframeHosts = null, ?array $imageHosts = null, ?array $mediaHosts = null): string
     {
         if (trim($html) === '') {
             return '';
         }
         $iframeHosts ??= $this->settings->stringList('content.iframe_hosts');
         $imageHosts ??= $this->settings->stringList('content.image_hosts');
+        $mediaHosts ??= $this->settings->stringList('content.media_hosts');
 
-        return trim($this->purifier($iframeHosts, $imageHosts)->purify($html));
+        return trim($this->purifier($iframeHosts, $imageHosts, $mediaHosts)->purify($html));
     }
 
     /**
-     * @param list<string> $iframeHosts
-     * @param list<string> $imageHosts
+     * Come purify(), ma un audio o video da un host non ammesso dà un errore di validazione sul campo
+     * invece di sparire in silenzio (l'admin deve sapere perché e dove aggiungere l'host).
+     *
+     * @param list<string>|null $iframeHosts
+     * @param list<string>|null $imageHosts
+     * @param list<string>|null $mediaHosts
+     *
+     * @throws ValidationException
      */
-    private function purifier(array $iframeHosts, array $imageHosts): HTMLPurifier
+    public function purifyField(string $field, string $html, ?array $iframeHosts = null, ?array $imageHosts = null, ?array $mediaHosts = null): string
     {
-        $key = implode(',', $iframeHosts) . '|' . implode(',', $imageHosts);
+        $mediaHosts ??= $this->settings->stringList('content.media_hosts');
+        preg_match_all('#<(?:audio|video|source)\b[^>]*?\bsrc\s*=\s*(["\'])(.*?)\1#is', $html, $matches);
+        foreach ($matches[2] as $url) {
+            $error = self::mediaUrlError(html_entity_decode($url, ENT_QUOTES | ENT_HTML5, 'UTF-8'), $mediaHosts);
+            if ($error !== null) {
+                throw ValidationException::field($field, $error);
+            }
+        }
 
-        return $this->purifiers[$key] ??= new HTMLPurifier($this->purifierConfig($iframeHosts, $imageHosts));
+        return $this->purify($html, $iframeHosts, $imageHosts, $mediaHosts);
+    }
+
+    /**
+     * Errore per un URL di audio o video, null se ammesso: relativo (media library) oppure https verso
+     * un host di `content.media_hosts`.
+     *
+     * @param list<string> $mediaHosts
+     */
+    public static function mediaUrlError(string $url, array $mediaHosts): ?string
+    {
+        $url = trim($url);
+        if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $url) !== 1 && !str_starts_with($url, '//')) {
+            return null; // relativo: file della media library
+        }
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $host = strtolower((string) parse_url(str_starts_with($url, '//') ? 'https:' . $url : $url, PHP_URL_HOST));
+        if ($scheme !== 'https' || $host === '') {
+            return "Indirizzo audio/video non valido ({$url}): sono ammessi solo file della media library o indirizzi https://.";
+        }
+        if (!\in_array($host, array_map(strtolower(...), $mediaHosts), true)) {
+            return "Il server «{$host}» non è tra gli host ammessi per audio e video: aggiungilo in Impostazioni → Contenuti → «Host ammessi per audio e video», poi salva di nuovo.";
+        }
+
+        return null;
+    }
+
+    /**
+     * Errore per l'URL di un iframe (widget iframe, P21), null se ammesso: https verso un host di
+     * `content.iframe_hosts`.
+     *
+     * @param list<string> $iframeHosts
+     */
+    public static function iframeUrlError(string $url, array $iframeHosts): ?string
+    {
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if ($scheme !== 'https' || $host === '') {
+            return 'L\'indirizzo dell\'iframe deve iniziare con https://.';
+        }
+        if (!\in_array($host, array_map(strtolower(...), $iframeHosts), true)) {
+            return "Il server «{$host}» non è tra gli host ammessi per gli iframe: aggiungilo in Impostazioni → Contenuti → «Host ammessi negli iframe», poi salva di nuovo.";
+        }
+
+        return null;
     }
 
     /**
      * @param list<string> $iframeHosts
      * @param list<string> $imageHosts
+     * @param list<string> $mediaHosts
      */
-    private function purifierConfig(array $iframeHosts, array $imageHosts): HTMLPurifier_Config
+    private function purifier(array $iframeHosts, array $imageHosts, array $mediaHosts): HTMLPurifier
+    {
+        $key = implode(',', $iframeHosts) . '|' . implode(',', $imageHosts) . '|' . implode(',', $mediaHosts);
+
+        return $this->purifiers[$key] ??= new HTMLPurifier($this->purifierConfig($iframeHosts, $imageHosts, $mediaHosts));
+    }
+
+    /**
+     * @param list<string> $iframeHosts
+     * @param list<string> $imageHosts
+     * @param list<string> $mediaHosts
+     */
+    private function purifierConfig(array $iframeHosts, array $imageHosts, array $mediaHosts): HTMLPurifier_Config
     {
         $config = HTMLPurifier_Config::createDefault();
         $config->set('Core.Encoding', 'UTF-8');
@@ -101,9 +176,9 @@ final class HtmlSanitizer
         // Le definizioni personalizzate vanno in cache per id/revisione: incrementare la revisione
         // a ogni modifica degli elementi aggiunti qui sotto.
         $config->set('HTML.DefinitionID', 'mycms-content');
-        $config->set('HTML.DefinitionRev', 2);
-        $config->set('URI.DefinitionID', 'mycms-uri-' . md5(implode(',', $imageHosts)));
-        $config->set('URI.DefinitionRev', 1);
+        $config->set('HTML.DefinitionRev', 3);
+        $config->set('URI.DefinitionID', 'mycms-uri-' . md5(implode(',', $imageHosts) . '|' . implode(',', $mediaHosts)));
+        $config->set('URI.DefinitionRev', 2);
 
         $definition = $config->maybeGetRawHTMLDefinition();
         if ($definition instanceof HTMLPurifier_HTMLDefinition) {
@@ -115,10 +190,25 @@ final class HtmlSanitizer
             // src obbligatorio: un iframe con src rifiutato dall'allowlist viene rimosso del tutto.
             $definition->addAttribute('iframe', 'src*', 'URI#embedded');
             $definition->addAttribute('img', 'loading', 'Enum#lazy,eager');
+            // Audio e video (P19): src obbligatorio (un src rifiutato rimuove l'elemento), contenuto di
+            // ripiego solo testuale. Il sito li trasforma nel player (Video.js).
+            $media = [
+                'src*' => 'URI#embedded',
+                'controls' => 'Bool#controls',
+                'loop' => 'Bool#loop',
+                'preload' => 'Enum#none,metadata,auto',
+                'title' => 'Text',
+            ];
+            $definition->addElement('audio', 'Block', 'Inline', 'Common', $media);
+            $definition->addElement('video', 'Block', 'Inline', 'Common', $media + [
+                'poster' => 'URI#embedded',
+                'width' => 'Pixels#4096',
+                'height' => 'Pixels#4096',
+            ]);
         }
         $uri = $config->maybeGetRawURIDefinition();
         if ($uri instanceof HTMLPurifier_URIDefinition) {
-            $uri->addFilter(new ExternalImageFilter($imageHosts), $config);
+            $uri->addFilter(new ExternalImageFilter($imageHosts, $mediaHosts), $config);
         }
 
         return $config;

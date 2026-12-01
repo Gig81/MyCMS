@@ -30,5 +30,9 @@ final readonly class ArticleData
         public ?DateTimeImmutable $publishedAt,
         public string $metaDescription,
         public array $tags,
+        /** Colonna destra (P21) grezza, validata da ContentSidebar. */
+        public mixed $sidebar = null,
+        /** False se il campo `sidebar` manca dalla richiesta: si conserva quella salvata. */
+        public bool $hasSidebar = false,
     ) {}
 }

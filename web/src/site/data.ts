@@ -1,6 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext } from 'react';
-import { ApiError, getJson, resetCsrfToken, sendJson, type Schemas } from '../shared/api';
+import {
+  ApiError,
+  getJson,
+  postPublic,
+  resetCsrfToken,
+  sendJson,
+  type Schemas,
+} from '../shared/api';
 import type { InitialState, PageState } from '../shared/initialState';
 
 export type Site = Schemas['Site'];
@@ -48,6 +55,25 @@ export function useResolved(path: string, search: string) {
     initialData: isInitial ? initial.page : undefined,
     staleTime: 30_000,
   });
+}
+
+/**
+ * Visita della pagina corrente (P22): con il token della risoluzione la registra (il server la conta
+ * una volta al giorno), senza token legge solo il totale del sito. Una richiesta per pagina visitata.
+ */
+export function useVisit(token: string | null, enabled: boolean) {
+  return useQuery({
+    enabled,
+    queryKey: ['visit', token],
+    queryFn: async (): Promise<Schemas['VisitResult']> =>
+      token === null
+        ? { ...(await getJson<Schemas['VisitSummary']>('/api/visits')), counted: false, page: null }
+        : postPublic<Schemas['VisitResult']>('/api/visits', { token }),
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    retry: false,
+  }).data;
 }
 
 /** Login, logout e invalidazione dei dati che dipendono dall'utente (menu, blocchi, contenuti riservati). */

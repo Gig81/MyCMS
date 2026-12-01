@@ -81,6 +81,20 @@ async function ensureCsrfToken(): Promise<string> {
   return csrfToken;
 }
 
+/**
+ * POST JSON senza token CSRF, solo per gli endpoint pubblici esenti (POST /api/visits, §9.1): così il
+ * visitatore anonimo non riceve una sessione.
+ */
+export async function postPublic<T>(path: string, body: unknown): Promise<T> {
+  const response = await fetch(withBase(path), {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    credentials: 'same-origin',
+    body: JSON.stringify(body),
+  });
+  return parse<T>(response);
+}
+
 /** POST/PUT/DELETE con corpo JSON e token CSRF. */
 export async function sendJson<T>(
   method: 'POST' | 'PUT' | 'DELETE',

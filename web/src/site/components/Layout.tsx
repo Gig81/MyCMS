@@ -2,7 +2,7 @@ import { useState, type SubmitEvent, type ReactNode } from 'react';
 import { cx } from '../../shared/cx';
 import { trackHeight } from '../../shared/trackHeight';
 import { Link, useLocation, useNavigate } from 'react-router';
-import { useSite } from '../data';
+import { useResolved, useSite, useVisit } from '../data';
 import { Blocks, SocialLinks } from './Blocks';
 import formStyles from './Forms.module.css';
 import styles from './Layout.module.css';
@@ -51,6 +51,13 @@ function SearchForm() {
  */
 export function Layout({ children }: { children: ReactNode }) {
   const site = useSite();
+  const location = useLocation();
+  // Stessa query di Page: nessuna richiesta in più. Serve per la colonna destra della pagina (P21) e
+  // per registrare la visita (P22).
+  const { data: page } = useResolved(location.pathname, location.search);
+  const loaded = page !== undefined && !('redirect' in page);
+  const resolved = loaded && 'meta' in page ? page : null;
+  const visits = useVisit(resolved?.visit ?? null, loaded);
   if (site === undefined) {
     return (
       <p role="status" className={styles.loading}>
@@ -59,6 +66,16 @@ export function Layout({ children }: { children: ReactNode }) {
     );
   }
   const { settings, menu, blocks } = site;
+  const pageSidebar = resolved?.sidebar ?? null;
+  const hideVisits = pageSidebar?.show_visits === false;
+  const globalSidebar = blocks.sidebar.filter((b) => !hideVisits || b.type !== 'visit_counter');
+  const sidebar =
+    pageSidebar === null
+      ? globalSidebar
+      : pageSidebar.mode === 'replace'
+        ? pageSidebar.blocks
+        : [...pageSidebar.blocks, ...globalSidebar];
+  const footer = blocks.footer.filter((b) => !hideVisits || b.type !== 'visit_counter');
   return (
     <div className={styles.page}>
       <a
@@ -84,19 +101,19 @@ export function Layout({ children }: { children: ReactNode }) {
           <Nav items={menu} />
         </div>
       </header>
-      <div className={cx(styles.body, blocks.sidebar.length > 0 ? styles.withSidebar : '')}>
+      <div className={cx(styles.body, sidebar.length > 0 ? styles.withSidebar : '')}>
         <main id="contenuto" className={styles.main} tabIndex={-1}>
           {children}
         </main>
-        {blocks.sidebar.length > 0 && (
+        {sidebar.length > 0 && (
           <aside className={styles.sidebar} aria-label="Barra laterale">
-            <Blocks blocks={blocks.sidebar} socialLinks={settings.social_links} />
+            <Blocks blocks={sidebar} visits={visits} />
           </aside>
         )}
       </div>
       <footer className={styles.footer} ref={trackFooterHeight}>
         <div className={styles.footerInner}>
-          <Blocks blocks={blocks.footer} socialLinks={settings.social_links} />
+          <Blocks blocks={footer} visits={visits} />
           {blocks.footer.every((b) => b.type !== 'social_links') && (
             <SocialLinks links={settings.social_links} />
           )}

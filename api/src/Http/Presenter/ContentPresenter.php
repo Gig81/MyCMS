@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MyCms\Http\Presenter;
 
+use MyCms\Application\Content\ContentSidebar;
 use MyCms\Application\Site\ContentIndex;
 use MyCms\Domain\Content\Article;
 use MyCms\Domain\Content\Block;
@@ -11,6 +12,7 @@ use MyCms\Domain\Content\Category;
 use MyCms\Domain\Content\MenuItem;
 use MyCms\Domain\Content\Redirect;
 use MyCms\Domain\Content\Tag;
+use MyCms\Domain\Visit\VisitSubject;
 use MyCms\Infrastructure\Persistence\Dates;
 
 /**
@@ -87,6 +89,7 @@ final readonly class ContentPresenter
         ];
         if ($withBody) {
             $data['body_html'] = $article->bodyHtml;
+            $data['sidebar'] = self::adminSidebar($article->sidebar);
         }
 
         return $data;
@@ -163,7 +166,23 @@ final readonly class ContentPresenter
             'access' => $item->access->value,
             'ordering' => $item->ordering,
             'show_in_nav' => $item->showInNav,
+            'sidebar' => self::adminSidebar($item->sidebar),
+            'visit_subject' => VisitSubject::forMenuItem($item),
         ];
+    }
+
+    /**
+     * Colonna destra personalizzata nella forma completa (P21, A19).
+     *
+     * @param array<mixed>|null $stored
+     * @return array<string, mixed>
+     */
+    public static function adminSidebar(?array $stored): array
+    {
+        $sidebar = ContentSidebar::fromStored($stored);
+        $sidebar['blocks'] = array_map(static fn(array $b): array => ['config' => (object) $b['config']] + $b, $sidebar['blocks']);
+
+        return $sidebar;
     }
 
     /**

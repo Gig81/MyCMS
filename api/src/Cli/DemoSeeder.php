@@ -45,7 +45,7 @@ final readonly class DemoSeeder
     /** Tabelle dei contenuti svuotate da --fresh (gli utenti restano). */
     public const CONTENT_TABLES = [
         'article_tag', 'articles', 'tags', 'menu_items', 'categories', 'blocks', 'redirects', 'not_found_log', 'settings',
-        'media_usage', 'album_photos', 'albums', 'media',
+        'media_usage', 'album_photos', 'albums', 'media', 'visit_log', 'visit_counters', 'visit_countries',
     ];
 
     /** Utente registrato di prova, con una password nota: solo per lo sviluppo e gli E2E. */
@@ -220,6 +220,23 @@ final readonly class DemoSeeder
             $soci => ['Tracce GPS dei percorsi', 'Calendario delle uscite'],
         ];
 
+        // Un file audio generato ("CQ" in Morse) per provare il player (P19) nel testo e nella colonna destra.
+        $wav = $this->morseWav('CQ CQ');
+        try {
+            $audio = MediaPresenter::media($this->media->upload($wav, 'cq-in-morse.wav', (int) filesize($wav), 'Chiamata CQ in Morse', null, null));
+        } finally {
+            @unlink($wav);
+        }
+        $special = [
+            'Come ho iniziato con la radio' => [
+                'sidebar' => ['mode' => 'append', 'show_visits' => true, 'blocks' => [
+                    ['type' => 'audio', 'title' => 'Ascolta una chiamata', 'config' => ['media_id' => (int) $audio['id'], 'caption' => 'CQ in Morse a 600 Hz']],
+                    ['type' => 'gallery', 'title' => 'Dal contest', 'config' => ['media_ids' => array_map(static fn(array $p): int => (int) $p['id'], array_slice($photos, 8, 4))]],
+                ]],
+                'html' => '<h2>Una chiamata in Morse</h2><audio src="' . htmlspecialchars((string) $audio['html_src'], ENT_QUOTES) . '" controls preload="metadata"></audio>',
+            ],
+        ];
+
         $ids = [];
         $count = 0;
         $start = $this->clock->now()->modify('-300 days');
@@ -227,7 +244,7 @@ final readonly class DemoSeeder
             foreach ($titles as $title) {
                 $publishedAt = $start->modify('+' . (++$count * 9) . ' days');
                 $image = $count % 3 === 0 ? $photos[$count % \count($photos)] : null;
-                $ids[$title] = $this->articles->create($this->article($title, $categoryId, $count, $publishedAt, image: $image), null)->id;
+                $ids[$title] = $this->articles->create($this->article($title, $categoryId, $count, $publishedAt, image: $image, sidebar: $special[$title]['sidebar'] ?? null, extraHtml: $special[$title]['html'] ?? ''), null)->id;
             }
         }
         // Una bozza e una pubblicazione programmata (non visibili sul sito).
@@ -260,6 +277,7 @@ final readonly class DemoSeeder
         $block('Chi sono', BlockType::Html, BlockPosition::Sidebar, [], '<p>Motociclista, radioamatore e astrofilo per passione. Qui raccolgo appunti e racconti.</p>');
         $block('Ultimi articoli', BlockType::LatestArticles, BlockPosition::Sidebar, ['count' => 5, 'category_ids' => []]);
         $block('Accedi', BlockType::Login, BlockPosition::Sidebar);
+        $block('Visite', BlockType::VisitCounter, BlockPosition::Sidebar, ['show_page' => true, 'show_total' => true, 'show_countries' => true]);
         $block('Dove trovarmi', BlockType::SocialLinks, BlockPosition::Footer);
 
         $this->redirects->create('/vecchio-blog', '/moto', 301, null);
@@ -271,7 +289,7 @@ final readonly class DemoSeeder
             'articoli' => $count + 2,
             'tag' => (int) $this->db->fetchValue('SELECT COUNT(*) FROM tags'),
             'voci di menu' => (int) $this->db->fetchValue('SELECT COUNT(*) FROM menu_items'),
-            'blocchi' => 4,
+            'blocchi' => 5,
             'redirect' => 3,
             'album' => \count(self::ALBUMS),
             'foto' => \count($photos),
@@ -282,7 +300,11 @@ final readonly class DemoSeeder
     /**
      * @param array<string, mixed>|null $image media da inserire nel corpo (MediaPresenter::media)
      */
-    private function article(string $title, int $categoryId, int $n, ?DateTimeImmutable $publishedAt, ArticleStatus $status = ArticleStatus::Published, ?array $image = null): ArticleData
+    /**
+     * @param array<string, mixed>|null $image   media da inserire nel corpo (MediaPresenter::media)
+     * @param array<string, mixed>|null $sidebar colonna destra personalizzata (P21)
+     */
+    private function article(string $title, int $categoryId, int $n, ?DateTimeImmutable $publishedAt, ArticleStatus $status = ArticleStatus::Published, ?array $image = null, ?array $sidebar = null, string $extraHtml = ''): ArticleData
     {
         $intro = '<p>' . $this->sentences(2) . '</p>';
         $body = '<h2>Appunti</h2><p>' . $this->sentences(4) . '</p>';
@@ -300,6 +322,7 @@ final readonly class DemoSeeder
         if ($n % 5 === 0) {
             $body .= '<iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ" width="560" height="315" title="Video di esempio" allowfullscreen></iframe>';
         }
+        $body .= $extraHtml;
         $body .= '<blockquote><p>' . $this->sentences(1) . '</p></blockquote><ul><li>' . $this->sentences(1) . '</li><li>' . $this->sentences(1) . '</li></ul>';
         $tags = [self::TAGS[$n % \count(self::TAGS)], self::TAGS[($n * 7) % \count(self::TAGS)]];
 
@@ -315,7 +338,43 @@ final readonly class DemoSeeder
             publishedAt: $publishedAt,
             metaDescription: '',
             tags: array_values(array_unique($tags)),
+            sidebar: $sidebar,
+            hasSidebar: $sidebar !== null,
         );
+    }
+
+    /** WAV PCM 8 kHz mono con un messaggio in Morse a 600 Hz (circa 20 parole al minuto). */
+    private function morseWav(string $text): string
+    {
+        $codes = ['C' => '-.-.', 'Q' => '--.-'];
+        $rate = 8000;
+        $unit = (int) ($rate * 0.06);
+        $samples = '';
+        $tone = static function (int $length) use ($rate): string {
+            $out = '';
+            for ($i = 0; $i < $length; ++$i) {
+                $out .= pack('v', (int) (sin(2 * M_PI * 600 * $i / $rate) * 12000) & 0xFFFF);
+            }
+
+            return $out;
+        };
+        $silence = static fn(int $length): string => str_repeat(pack('v', 0), $length);
+        foreach (str_split($text) as $char) {
+            if ($char === ' ') {
+                $samples .= $silence($unit * 4);
+                continue;
+            }
+            foreach (str_split($codes[$char] ?? '') as $symbol) {
+                $samples .= $tone($symbol === '-' ? $unit * 3 : $unit) . $silence($unit);
+            }
+            $samples .= $silence($unit * 2);
+        }
+        $data = 'RIFF' . pack('V', 36 + strlen($samples)) . 'WAVE' . 'fmt ' . pack('VvvVVvv', 16, 1, 1, $rate, $rate * 2, 2, 16)
+            . 'data' . pack('V', strlen($samples)) . $samples;
+        $file = (string) tempnam(sys_get_temp_dir(), 'mycms-cw');
+        file_put_contents($file, $data);
+
+        return $file;
     }
 
     private function sentences(int $count): string

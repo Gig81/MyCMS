@@ -18,6 +18,7 @@ import { MediaPage } from './pages/MediaPage';
 import { MenuPage } from './pages/MenuPage';
 import { MessagesPage } from './pages/MessagesPage';
 import { RedirectsPage } from './pages/RedirectsPage';
+import { VisitsPage } from './pages/VisitsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { TagsPage } from './pages/TagsPage';
@@ -161,6 +162,7 @@ const NAV: { to: string; label: string }[] = [
   { to: '/admin/album', label: 'Album' },
   { to: '/admin/blocchi', label: 'Blocchi' },
   { to: '/admin/messaggi', label: 'Messaggi' },
+  { to: '/admin/visite', label: 'Visite' },
   { to: '/admin/redirect', label: 'Redirect e 404' },
   { to: '/admin/utenti', label: 'Utenti' },
   { to: '/admin/impostazioni', label: 'Impostazioni' },
@@ -233,6 +235,7 @@ function AdminShell({ user }: { user: CurrentUser }) {
             <Route path="/admin/album/:id" element={<AlbumEditPage />} />
             <Route path="/admin/blocchi" element={<BlocksPage />} />
             <Route path="/admin/messaggi" element={<MessagesPage />} />
+            <Route path="/admin/visite" element={<VisitsPage />} />
             <Route path="/admin/redirect" element={<RedirectsPage />} />
             <Route path="/admin/utenti" element={<UsersPage currentUserId={user.id} />} />
             <Route path="/admin/impostazioni" element={<SettingsPage />} />

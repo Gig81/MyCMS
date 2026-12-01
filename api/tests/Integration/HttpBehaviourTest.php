@@ -114,7 +114,10 @@ final class HttpBehaviourTest extends IntegrationTestCase
         $this->loginAsAdmin();
 
         $status = $this->request('GET', '/api/admin/system/migrations')->assertStatus(200);
-        self::assertSame([['version' => '20261112000001', 'name' => 'create_schema_v1', 'applied' => true]], $status->get('migrations'));
+        self::assertSame([
+            ['version' => '20261112000001', 'name' => 'create_schema_v1', 'applied' => true],
+            ['version' => '20261201000001', 'name' => 'media_widgets_visits', 'applied' => true],
+        ], $status->get('migrations'));
 
         $migrate = $this->request('POST', '/api/admin/system/migrate')->assertStatus(200);
         self::assertSame([], $migrate->get('applied'));

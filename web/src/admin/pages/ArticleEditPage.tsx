@@ -11,6 +11,7 @@ import { RichEditor } from '../components/RichEditor';
 import { TagPicker, type TagRef } from '../components/TagPicker';
 import { Checkbox, Select, TextArea, TextInput } from '../fields';
 import { Button, Notice, PageHeader, errorMessage, fieldErrors, useApi } from '../ui';
+import { DEFAULT_SIDEBAR, SidebarEditor, type SidebarValue } from '../components/SidebarEditor';
 
 type Article = Schemas['AdminArticle'];
 type Category = Schemas['AdminCategory'];
@@ -26,6 +27,7 @@ interface FormState {
   published_at: string;
   meta_description: string;
   tags: { ref: TagRef; title: string }[];
+  sidebar: SidebarValue;
 }
 
 /** ISO UTC → valore di <input type="datetime-local"> nell'ora del browser. */
@@ -48,6 +50,7 @@ function fromArticle(article: Article): FormState {
     published_at: toLocalInput(article.published_at),
     meta_description: article.meta_description,
     tags: article.tags.map((t) => ({ ref: t.id, title: t.title })),
+    sidebar: article.sidebar,
   };
 }
 
@@ -62,6 +65,7 @@ const EMPTY: FormState = {
   published_at: '',
   meta_description: '',
   tags: [],
+  sidebar: DEFAULT_SIDEBAR,
 };
 
 /** I pulsanti restano in fondo alla finestra: l'altezza serve a scroll-padding (admin.module.css). */
@@ -109,6 +113,7 @@ function ArticleForm({
       published_at: form.published_at === '' ? null : new Date(form.published_at).toISOString(),
       meta_description: form.meta_description,
       tags: form.tags.map((t) => t.ref),
+      sidebar: form.sidebar,
     };
     try {
       const saved =
@@ -220,6 +225,13 @@ function ArticleForm({
         onChange={set('meta_description')}
         rows={2}
         error={errors.meta_description}
+      />
+      <SidebarEditor
+        value={form.sidebar}
+        onChange={set('sidebar')}
+        errors={errors}
+        visitSubject={article === null ? null : `article:${String(article.id)}`}
+        visitHits={article?.hits}
       />
       <div className={cx(styles.actions, styles.formActions)} ref={trackActionsHeight}>
         <Button type="submit" variant="primary" disabled={saving}>

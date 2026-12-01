@@ -7,6 +7,7 @@ namespace MyCms\Http\Controller\Admin;
 use MyCms\Application\Exception\ValidationException;
 use MyCms\Application\Media\MediaService;
 use MyCms\Domain\Media\Media;
+use MyCms\Domain\Media\MediaKind;
 use MyCms\Http\Controller\RequestHelpers;
 use MyCms\Http\Input;
 use MyCms\Http\Json;
@@ -39,11 +40,12 @@ final readonly class MediaController
         private MediaService $service,
     ) {}
 
-    /** GET: dal più recente; filtri q (nome o alt) e unused=1 (solo immagini non usate). */
+    /** GET: dal più recente; filtri q (nome o alt), unused=1 (solo media non usati) e kind (image, audio, video). */
     public function index(Request $request, Response $response): Response
     {
         $pagination = Pagination::fromRequest($request, 40);
-        [$items, $total] = $this->media->search(self::queryString($request, 'q'), self::queryBool($request, 'unused') === true, $pagination->page, $pagination->perPage);
+        $kind = MediaKind::tryFrom(self::queryString($request, 'kind'));
+        [$items, $total] = $this->media->search(self::queryString($request, 'q'), self::queryBool($request, 'unused') === true, $pagination->page, $pagination->perPage, $kind);
 
         return Json::paginated($response, array_map(MediaPresenter::media(...), $items), $pagination, $total);
     }

@@ -8,6 +8,7 @@ use MyCms\Application\Site\ContentIndex;
 use MyCms\Domain\Media\Album;
 use MyCms\Domain\Media\AlbumPhoto;
 use MyCms\Domain\Media\Media;
+use MyCms\Domain\Media\MediaKind;
 use MyCms\Infrastructure\Media\MediaStorage;
 use MyCms\Infrastructure\Persistence\Dates;
 
@@ -45,12 +46,16 @@ final readonly class MediaPresenter
      */
     public static function media(Media $media): array
     {
+        $kind = MediaKind::fromMime($media->mime);
+
         return self::image($media) + [
+            'kind' => $kind->value,
             'original_name' => $media->originalName,
             'mime' => $media->mime,
             'bytes' => $media->bytes,
-            'url' => MediaStorage::URL_PREFIX . $media->storagePath . '/' . (array_values($media->variants['original']['files'] ?? [])[0] ?? ''),
-            'html_src' => ltrim(MediaStorage::URL_PREFIX, '/') . $media->storagePath . '/' . self::bestFile($media, 'medium'),
+            'url' => self::originalUrl($media),
+            'html_src' => ltrim(MediaStorage::URL_PREFIX, '/') . $media->storagePath . '/'
+                . ($kind === MediaKind::Image ? self::bestFile($media, 'medium') : self::originalFile($media)),
             'usage_count' => $media->usageCount,
             'uploaded_by' => $media->uploadedBy,
             'created_at' => Dates::toApi($media->createdAt),
@@ -127,6 +132,17 @@ final readonly class MediaPresenter
     public static function photo(AlbumPhoto $photo): array
     {
         return ['id' => $photo->id, 'media_id' => $photo->media->id, 'caption' => $photo->caption] + ['image' => self::image($photo->media)];
+    }
+
+    /** URL del file originale (per audio e video: il file caricato), relativo alla cartella di installazione. */
+    public static function originalUrl(Media $media): string
+    {
+        return MediaStorage::URL_PREFIX . $media->storagePath . '/' . self::originalFile($media);
+    }
+
+    private static function originalFile(Media $media): string
+    {
+        return array_values($media->variants['original']['files'] ?? [])[0] ?? '';
     }
 
     /** File della variante (o della più vicina disponibile) nel formato originale, per l'editor HTML. */

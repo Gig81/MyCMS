@@ -20,5 +20,9 @@ final readonly class MenuItemData
         public bool $isPublished,
         public Access $access,
         public bool $showInNav,
+        /** Colonna destra (P21) grezza, validata da ContentSidebar. */
+        public mixed $sidebar = null,
+        /** False se il campo `sidebar` manca dalla richiesta: si conserva quella salvata. */
+        public bool $hasSidebar = false,
     ) {}
 }

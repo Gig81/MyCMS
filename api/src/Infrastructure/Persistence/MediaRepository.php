@@ -6,6 +6,7 @@ namespace MyCms\Infrastructure\Persistence;
 
 use DateTimeImmutable;
 use MyCms\Domain\Media\Media;
+use MyCms\Domain\Media\MediaKind;
 use MyCms\Infrastructure\Database\Database;
 
 /**
@@ -71,10 +72,14 @@ final readonly class MediaRepository
      *
      * @return array{0: list<Media>, 1: int}
      */
-    public function search(string $query, bool $unusedOnly, int $page, int $perPage): array
+    public function search(string $query, bool $unusedOnly, int $page, int $perPage, ?MediaKind $kind = null): array
     {
         $where = [];
         $params = [];
+        if ($kind !== null) {
+            $where[] = 'm.mime LIKE :kind';
+            $params['kind'] = $kind->value . '/%';
+        }
         if ($query !== '') {
             $where[] = '(m.original_name LIKE :q1 OR m.alt LIKE :q2)';
             $like = '%' . addcslashes($query, '%_\\') . '%';
@@ -121,10 +126,11 @@ final readonly class MediaRepository
     public function usages(int $mediaId): array
     {
         $rows = $this->db->fetchAll(
-            "SELECT u.entity_type, u.entity_id, COALESCE(a.title, b.title, '') AS title
+            "SELECT u.entity_type, u.entity_id, COALESCE(a.title, b.title, mi.title, '') AS title
              FROM media_usage u
              LEFT JOIN articles a ON u.entity_type = 'article' AND a.id = u.entity_id
              LEFT JOIN blocks b ON u.entity_type = 'block' AND b.id = u.entity_id
+             LEFT JOIN menu_items mi ON u.entity_type = 'menu_item' AND mi.id = u.entity_id
              WHERE u.media_id = :m1
              UNION ALL
              SELECT 'album', al.id, al.title FROM album_photos p JOIN albums al ON al.id = p.album_id WHERE p.media_id = :m2

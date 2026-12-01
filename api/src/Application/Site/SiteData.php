@@ -6,9 +6,7 @@ namespace MyCms\Application\Site;
 
 use MyCms\Application\Settings\Settings;
 use MyCms\Domain\Content\Access;
-use MyCms\Domain\Content\Block;
 use MyCms\Domain\Content\BlockPosition;
-use MyCms\Domain\Content\BlockType;
 use MyCms\Domain\Content\MenuItem;
 use MyCms\Domain\Content\MenuItemType;
 use MyCms\Domain\User\User;
@@ -16,7 +14,6 @@ use MyCms\Http\Presenter\MediaPresenter;
 use MyCms\Http\Presenter\UserPresenter;
 use MyCms\Infrastructure\Cache\ContentCache;
 use MyCms\Infrastructure\Persistence\BlockRepository;
-use MyCms\Infrastructure\Persistence\Dates;
 use MyCms\Infrastructure\Persistence\MediaRepository;
 
 /**
@@ -30,8 +27,8 @@ final readonly class SiteData
         private ContentIndex $index,
         private ContentCache $cache,
         private BlockRepository $blocks,
-        private PublicArticles $articles,
         private MediaRepository $media,
+        private BlockRenderer $renderer,
     ) {}
 
     /**
@@ -116,71 +113,35 @@ final readonly class SiteData
     }
 
     /**
-     * Blocchi pubblicati per posizione.
+     * Blocchi pubblicati per posizione. Righe e media citati restano nella cache dei contenuti
+     * (svuotata da ogni modifica admin, comprese quelle della media library).
      *
      * @return array{sidebar: list<array<string, mixed>>, footer: list<array<string, mixed>>}
      */
     public function blocks(bool $authenticated): array
     {
-        /** @var list<array<string, mixed>> $rows */
-        $rows = $this->cache->remember('blocks', fn(): array => array_map(
-            static fn(Block $b): array => [
-                'id' => $b->id, 'title' => $b->title, 'show_title' => $b->showTitle, 'type' => $b->type->value,
-                'position' => $b->position->value, 'config' => $b->config, 'content_html' => $b->contentHtml,
-                'is_published' => $b->isPublished,
-            ],
-            $this->blocks->all(),
-        ));
+        /** @var array{rows: list<array{id: int, title: string, show_title: bool, type: string, position: string, config: array<mixed>, content_html: string}>, media: array<int, array{kind: string, url: string, image: array<string, mixed>|null}>} $cached */
+        $cached = $this->cache->remember('blocks', function (): array {
+            $rows = [];
+            foreach ($this->blocks->all() as $b) {
+                if ($b->isPublished) {
+                    $rows[] = [
+                        'id' => $b->id, 'title' => $b->title, 'show_title' => $b->showTitle, 'type' => $b->type->value,
+                        'position' => $b->position->value, 'config' => $b->config, 'content_html' => $b->contentHtml,
+                    ];
+                }
+            }
+
+            return ['rows' => $rows, 'media' => $this->renderer->mediaFor($rows)];
+        });
 
         $result = ['sidebar' => [], 'footer' => []];
-        foreach ($rows as $row) {
-            if (!(bool) $row['is_published']) {
-                continue;
-            }
-            $type = BlockType::from((string) $row['type']);
-            $block = [
-                'id' => $row['id'],
-                'title' => $row['title'],
-                'show_title' => $row['show_title'],
-                'type' => $type->value,
-            ];
-            if ($type === BlockType::Html) {
-                $block['content_html'] = $row['content_html'];
-            } elseif ($type === BlockType::LatestArticles) {
-                $block['articles'] = $this->latestArticles(\is_array($row['config']) ? $row['config'] : [], $authenticated);
-            }
-            $result[BlockPosition::from((string) $row['position'])->value][] = $block;
+        foreach ([BlockPosition::Sidebar, BlockPosition::Footer] as $position) {
+            $rows = array_values(array_filter($cached['rows'], static fn(array $r): bool => $r['position'] === $position->value));
+            $result[$position->value] = $this->renderer->render($rows, $authenticated, $cached['media']);
         }
 
         return $result;
-    }
-
-    /**
-     * @param array<mixed> $config
-     * @return list<array{id: int, title: string, url: string, published_at: ?string}>
-     */
-    private function latestArticles(array $config, bool $authenticated): array
-    {
-        $count = \is_int($config['count'] ?? null) ? $config['count'] : 5;
-        $categoryIds = null;
-        if (\is_array($config['category_ids'] ?? null) && $config['category_ids'] !== []) {
-            $categoryIds = [];
-            foreach ($config['category_ids'] as $id) {
-                if (\is_int($id)) {
-                    $categoryIds = [...$categoryIds, ...$this->index->visibleSubtree($id, $authenticated)];
-                }
-            }
-            $categoryIds = array_values(array_unique($categoryIds));
-        }
-        // Gli ultimi per data: qui "in evidenza" non conta (vale per il blog di categoria, P4).
-        [$articles] = $this->articles->list($categoryIds, $authenticated, 1, $count, featuredFirst: false);
-
-        return array_map(fn($a): array => [
-            'id' => $a->id,
-            'title' => $a->title,
-            'url' => $this->index->articleUrl($a->id, $a->slug, $a->categoryId),
-            'published_at' => Dates::toApi($a->publishedAt),
-        ], $articles);
     }
 
     /**

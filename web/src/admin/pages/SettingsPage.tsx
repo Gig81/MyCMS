@@ -52,9 +52,11 @@ function SettingsForm({
     (value: Settings[K]) => {
       setForm((f) => ({ ...f, [key]: value }));
     };
-  const hosts = (key: 'content.iframe_hosts' | 'content.image_hosts') => (text: string) => {
-    set(key)(text.split(/[\s,]+/).filter((h) => h !== ''));
-  };
+  const hosts =
+    (key: 'content.iframe_hosts' | 'content.image_hosts' | 'content.media_hosts') =>
+    (text: string) => {
+      set(key)(text.split(/[\s,]+/).filter((h) => h !== ''));
+    };
 
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
@@ -185,6 +187,13 @@ function SettingsForm({
         onChange={hosts('content.image_hosts')}
         error={errors['content.image_hosts']}
         hint="Vuoto = solo immagini della media library."
+      />
+      <TextInput
+        label="Host ammessi per audio e video"
+        value={form['content.media_hosts'].join(', ')}
+        onChange={hosts('content.media_hosts')}
+        error={errors['content.media_hosts']}
+        hint="Domini da cui il sito può riprodurre file audio e video esterni (solo https, es. archive.org). Vuoto = solo file della media library. Un indirizzo da un host non elencato viene rifiutato al salvataggio."
       />
 
       <h2>Profili social</h2>

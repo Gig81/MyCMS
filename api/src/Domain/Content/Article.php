@@ -9,7 +9,9 @@ use DateTimeImmutable;
 final readonly class Article
 {
     /**
-     * @param list<Tag> $tags
+     * @param list<Tag>         $tags
+     * @param array<mixed>|null $sidebar colonna destra personalizzata (P21), JSON decodificato; null = default
+     *                                   (o non letta, negli elenchi)
      */
     public function __construct(
         public int $id,
@@ -32,6 +34,7 @@ final readonly class Article
         public DateTimeImmutable $createdAt,
         public DateTimeImmutable $updatedAt,
         public array $tags = [],
+        public ?array $sidebar = null,
     ) {}
 
     /** Pubblicato e con data di pubblicazione raggiunta (le date future sono "programmate"). */
@@ -64,6 +67,7 @@ final readonly class Article
             $this->createdAt,
             $this->updatedAt,
             $tags,
+            $this->sidebar,
         );
     }
 }

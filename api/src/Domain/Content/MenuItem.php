@@ -20,5 +20,11 @@ final readonly class MenuItem
         public Access $access,
         public int $ordering,
         public bool $showInNav,
+        /**
+         * Colonna destra personalizzata (P21), JSON decodificato; null = default.
+         *
+         * @var array<mixed>|null
+         */
+        public ?array $sidebar = null,
     ) {}
 }

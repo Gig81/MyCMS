@@ -34,6 +34,7 @@ final readonly class ArticleService
         private HtmlSanitizer $sanitizer,
         private ContentChanges $changes,
         private MediaUsageTracker $usage,
+        private ContentSidebar $sidebar,
         private Clock $clock,
     ) {}
 
@@ -44,9 +45,10 @@ final readonly class ArticleService
 
         $id = $this->changes->apply($actorId, 'create', 'article', function () use ($data, $slug, $actorId): int {
             $values = $this->values($data, $slug);
+            [$values, $sidebarHtml, $sidebarMedia] = $this->withSidebar($values, $data, null);
             $id = $this->articles->insert($values + ['author_id' => $actorId, 'hits' => 0], $this->clock->now());
             $this->tags->syncArticle($id, $this->tagService->resolveReferences($data->tags));
-            $this->usage->sync('article', $id, $values['intro_html'] . $values['body_html']);
+            $this->usage->sync('article', $id, $values['intro_html'] . $values['body_html'] . $sidebarHtml, $sidebarMedia);
 
             return $id;
         });
@@ -62,9 +64,10 @@ final readonly class ArticleService
 
         $this->changes->apply($actorId, 'update', 'article', function () use ($article, $data, $slug): int {
             $values = $this->values($data, $slug, $article);
+            [$values, $sidebarHtml, $sidebarMedia] = $this->withSidebar($values, $data, $article);
             $this->articles->update($article->id, $values, $this->clock->now());
             $this->tags->syncArticle($article->id, $this->tagService->resolveReferences($data->tags));
-            $this->usage->sync('article', $article->id, $values['intro_html'] . $values['body_html']);
+            $this->usage->sync('article', $article->id, $values['intro_html'] . $values['body_html'] . $sidebarHtml, $sidebarMedia);
 
             return $article->id;
         });
@@ -93,9 +96,11 @@ final readonly class ArticleService
                 'published_at' => null,
                 'hits' => 0,
                 'meta_description' => $article->metaDescription,
+                'sidebar' => $article->sidebar === null ? null : json_encode($article->sidebar, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
             ], $this->clock->now());
             $this->tags->syncArticle($newId, array_map(static fn($t): int => $t->id, $article->tags));
-            $this->usage->sync('article', $newId, $article->introHtml . $article->bodyHtml);
+            $usage = ContentSidebar::usageOf($article->sidebar);
+            $this->usage->sync('article', $newId, $article->introHtml . $article->bodyHtml . $usage['html'], $usage['media_ids']);
 
             return $newId;
         });
@@ -169,14 +174,33 @@ final readonly class ArticleService
             'category_id' => $data->categoryId,
             'title' => $data->title,
             'slug' => $slug,
-            'intro_html' => $this->sanitizer->purify($data->introHtml),
-            'body_html' => $this->sanitizer->purify($data->bodyHtml),
+            'intro_html' => $this->sanitizer->purifyField('intro_html', $data->introHtml),
+            'body_html' => $this->sanitizer->purifyField('body_html', $data->bodyHtml),
             'status' => $data->status->value,
             'is_featured' => $data->isFeatured,
             'access' => $data->access->value,
             'published_at' => $publishedAt === null ? null : Dates::toDb($publishedAt),
             'meta_description' => $data->metaDescription,
         ];
+    }
+
+    /**
+     * Colonna destra (P21): validata se presente nella richiesta, altrimenti resta quella salvata.
+     *
+     * @param array<string, mixed> $values
+     * @return array{0: array<string, mixed>, 1: string, 2: list<int>}
+     */
+    private function withSidebar(array $values, ArticleData $data, ?Article $current): array
+    {
+        if (!$data->hasSidebar) {
+            $usage = ContentSidebar::usageOf($current?->sidebar);
+
+            return [$values, $usage['html'], $usage['media_ids']];
+        }
+        $sidebar = $this->sidebar->normalize($data->sidebar);
+        $values['sidebar'] = $sidebar['json'];
+
+        return [$values, $sidebar['html'], $sidebar['media_ids']];
     }
 
     private function assertCategory(int $categoryId): void

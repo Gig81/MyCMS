@@ -146,3 +146,33 @@ test('sitemap e pagine noindex', async ({ request }) => {
   const search = await request.get('cerca?q=moto');
   expect(search.headers()['x-robots-tag']).toBe('noindex');
 });
+
+test('player audio con stop e ripeti, colonna destra e contatore visite', async ({ page }) => {
+  await page.goto('radio/come-ho-iniziato-con-la-radio');
+  const sidebar = page.getByRole('complementary', { name: 'Barra laterale' });
+  // Colonna destra dell'articolo (P21): widget sopra i blocchi globali.
+  const widget = sidebar.getByRole('region', { name: 'Ascolta una chiamata' });
+  await expect(widget).toBeVisible();
+  await expect(sidebar.getByRole('region', { name: 'Dal contest' })).toBeVisible();
+
+  // Player Video.js (P19) con i comandi in italiano, Stop e Ripeti.
+  const controls = widget.getByRole('group', { name: 'Comandi di riproduzione' });
+  await expect(controls).toBeVisible();
+  const loop = controls.getByRole('button', { name: 'Ripeti' });
+  await expect(loop).toHaveAttribute('aria-pressed', 'false');
+  await loop.click();
+  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  await controls.getByRole('button', { name: 'Riproduci' }).click();
+  await expect(controls.getByRole('button', { name: 'Pausa' })).toBeVisible();
+  await controls.getByRole('button', { name: 'Stop' }).click();
+  await expect(controls.getByRole('button', { name: 'Riproduci' })).toBeVisible();
+  await expect(widget.getByRole('slider', { name: 'Scorrimento' })).toHaveAttribute('aria-valuenow', '0');
+
+  // Anche l'audio nel testo dell'articolo diventa il player.
+  await expect(page.getByRole('main').getByRole('group', { name: 'Comandi di riproduzione' })).toBeVisible();
+
+  // Contatore visite (P22): pannello discreto con le visite della pagina e del sito.
+  const visits = sidebar.getByRole('region', { name: 'Visite' });
+  await expect(visits.getByText('Questa pagina')).toBeVisible();
+  await expect(visits.getByText('Visitatori del sito')).toBeVisible();
+});

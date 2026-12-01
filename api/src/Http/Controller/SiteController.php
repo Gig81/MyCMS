@@ -58,6 +58,8 @@ final readonly class SiteController
                 'type' => $resolution->type,
                 'data' => $resolution->data === [] ? new \stdClass() : $resolution->data,
                 'meta' => $resolution->meta,
+                'sidebar' => $resolution->sidebar,
+                'visit' => $resolution->visit,
             ]),
             'login-required' => throw ApiException::loginRequired(),
             'gone' => throw new ApiException(410, 'gone', 'Contenuto rimosso', 'Il contenuto non è più disponibile.'),

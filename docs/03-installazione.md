@@ -115,7 +115,9 @@ htdocs/cartella/cms/          ← cartella di installazione (URL pubblico)
 4. **Verifica** con lo smoke test (§7).
 
 **Rollback:** ricarica i file della versione precedente. Grazie alle migrazioni solo additive il
-database resta compatibile; non serve ripristinarlo salvo problemi sui dati.
+database resta compatibile; non serve ripristinarlo salvo problemi sui dati. Eccezione: tornando a una
+versione precedente ai blocchi multimediali, elimina prima dal pannello i blocchi di tipo iframe, audio,
+video, immagine, galleria e contatore visite (la versione vecchia non li riconosce).
 
 ## 6. Configurazione dopo l'installazione
 
@@ -123,7 +125,8 @@ database resta compatibile; non serve ripristinarlo salvo problemi sui dati.
 |---|---|
 | Titolo, sottotitolo, footer, slide della home | Pannello → Impostazioni |
 | Email che riceve i messaggi, testi dei contatti, profili social | Pannello → Impostazioni |
-| Host ammessi per video/mappe incorporati e immagini esterne | Pannello → Impostazioni → Contenuti |
+| Host ammessi per video/mappe incorporati, immagini esterne e audio/video esterni | Pannello → Impostazioni → Contenuti |
+| Contatore visite in sidebar | Pannello → Blocchi → nuovo blocco «Contatore visite» |
 | Sitemap | Registra `<APP_URL>/sitemap.xml` in Google Search Console |
 | Utenti registrati (area riservata) | Pannello → Utenti |
 

@@ -5,43 +5,32 @@ declare(strict_types=1);
 namespace MyCms\Application\Content;
 
 use MyCms\Application\Exception\ApiException;
-use MyCms\Application\Exception\ValidationException;
 use MyCms\Application\Media\MediaUsageTracker;
 use MyCms\Domain\Clock;
 use MyCms\Domain\Content\Block;
-use MyCms\Domain\Content\BlockType;
-use MyCms\Infrastructure\Database\Database;
-use MyCms\Infrastructure\Html\HtmlSanitizer;
 use MyCms\Infrastructure\Persistence\BlockRepository;
-use MyCms\Infrastructure\Persistence\Row;
 
 /**
- * Blocchi laterali e del footer (A11). La configurazione dipende dal tipo:
- * - `html`: nessuna configurazione, contenuto in `content_html` (sanitizzato);
- * - `latest_articles`: `count` (1–20, default 5) e `category_ids` (vuoto = tutte le categorie);
- * - `login`, `social_links`: nessuna configurazione.
+ * Blocchi laterali e del footer (A11, A18). La configurazione dipende dal tipo ed è validata da
+ * BlockConfigNormalizer; i media usati (testo html e media scelti per id) finiscono in `media_usage`.
  */
 final readonly class BlockService
 {
-    public const DEFAULT_COUNT = 5;
-    public const MAX_COUNT = 20;
-
     public function __construct(
         private BlockRepository $blocks,
-        private HtmlSanitizer $sanitizer,
+        private BlockConfigNormalizer $normalizer,
         private ContentChanges $changes,
         private MediaUsageTracker $usage,
-        private Database $db,
         private Clock $clock,
     ) {}
 
     public function create(BlockData $data, ?int $actorId): Block
     {
-        $values = $this->values($data);
+        [$values, $mediaIds] = $this->values($data);
         $values['ordering'] = $data->ordering ?? $this->blocks->nextOrdering($data->position);
-        $id = $this->changes->apply($actorId, 'create', 'block', function () use ($values): int {
+        $id = $this->changes->apply($actorId, 'create', 'block', function () use ($values, $mediaIds): int {
             $id = $this->blocks->insert($values, $this->clock->now());
-            $this->usage->sync('block', $id, (string) $values['content_html']);
+            $this->usage->sync('block', $id, (string) $values['content_html'], $mediaIds);
 
             return $id;
         });
@@ -52,11 +41,11 @@ final readonly class BlockService
     public function update(int $id, BlockData $data, ?int $actorId): Block
     {
         $block = $this->get($id);
-        $values = $this->values($data);
+        [$values, $mediaIds] = $this->values($data);
         $values['ordering'] = $data->ordering ?? ($data->position === $block->position ? $block->ordering : $this->blocks->nextOrdering($data->position));
-        $this->changes->apply($actorId, 'update', 'block', function () use ($block, $values): int {
+        $this->changes->apply($actorId, 'update', 'block', function () use ($block, $values, $mediaIds): int {
             $this->blocks->update($block->id, $values, $this->clock->now());
-            $this->usage->sync('block', $block->id, (string) $values['content_html']);
+            $this->usage->sync('block', $block->id, (string) $values['content_html'], $mediaIds);
 
             return $block->id;
         });
@@ -81,46 +70,20 @@ final readonly class BlockService
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{0: array<string, mixed>, 1: list<int>}
      */
     private function values(BlockData $data): array
     {
-        return [
+        $normalized = $this->normalizer->normalize($data->type, $data->config, $data->contentHtml);
+
+        return [[
             'title' => $data->title,
             'show_title' => $data->showTitle,
             'type' => $data->type->value,
             'position' => $data->position->value,
-            'config' => json_encode((object) $this->config($data), JSON_THROW_ON_ERROR),
-            'content_html' => $data->type === BlockType::Html ? $this->sanitizer->purify($data->contentHtml) : '',
+            'config' => json_encode((object) $normalized['config'], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
+            'content_html' => $normalized['content_html'],
             'is_published' => $data->isPublished,
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function config(BlockData $data): array
-    {
-        if ($data->type !== BlockType::LatestArticles) {
-            return [];
-        }
-        $count = $data->config['count'] ?? self::DEFAULT_COUNT;
-        if (!\is_int($count) || $count < 1 || $count > self::MAX_COUNT) {
-            throw ValidationException::field('config.count', 'Numero di articoli tra 1 e ' . self::MAX_COUNT . '.');
-        }
-        $categoryIds = $data->config['category_ids'] ?? [];
-        if (!\is_array($categoryIds) || !array_is_list($categoryIds) || array_filter($categoryIds, static fn($id): bool => !\is_int($id)) !== []) {
-            throw ValidationException::field('config.category_ids', 'Deve essere una lista di id di categorie.');
-        }
-        /** @var list<int> $categoryIds */
-        $categoryIds = array_values(array_unique($categoryIds));
-        if ($categoryIds !== []) {
-            $found = (int) $this->db->fetchValue('SELECT COUNT(*) FROM categories WHERE id IN (' . Row::placeholders($categoryIds) . ')', $categoryIds);
-            if ($found !== \count($categoryIds)) {
-                throw ValidationException::field('config.category_ids', 'Una o più categorie non esistono.');
-            }
-        }
-
-        return ['count' => $count, 'category_ids' => $categoryIds];
+        ], $normalized['media_ids']];
     }
 }

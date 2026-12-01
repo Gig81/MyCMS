@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: MyCms API
-  version: 0.5.0
+  version: 0.6.0
   description: |
     API JSON di MyCms (§7 di docs/01-specifiche.md). I path sono relativi alla cartella di installazione
     (es. `/cartella/cms/api/...` se MyCms è in una sottocartella).
@@ -502,29 +502,42 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
 
-  /api/articles/{id}/hit:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-    post:
+  /api/visits:
+    get:
       tags: [Sito]
-      summary: Registra una visita (una per sessione e articolo, P6)
-      operationId: hitArticle
-      parameters:
-        - $ref: '#/components/parameters/CsrfHeader'
+      summary: Totale delle visite del sito e paesi principali (P22)
+      operationId: getVisitSummary
       responses:
         '200':
-          description: Totale delle visite
+          description: Contatori
           content:
             application/json:
-              schema:
-                type: object
-                required: [id, hits]
-                properties:
-                  id: { type: integer }
-                  hits: { type: integer }
-        '401': { $ref: '#/components/responses/Problem' }
-        '403': { $ref: '#/components/responses/Problem' }
-        '404': { $ref: '#/components/responses/Problem' }
+              schema: { $ref: '#/components/schemas/VisitSummary' }
+    post:
+      tags: [Sito]
+      summary: Registra la visita di una pagina (P22)
+      description: |
+        `token` è il campo `visit` della risoluzione della pagina (firmato dal server). Una visita conta una
+        volta al giorno per visitatore (hash giornaliero di IP e user agent, mai salvati) e pagina; non contano
+        bot, prefetch, richieste da altri siti e amministratori. Senza token CSRF (§9.1): i visitatori anonimi
+        non ricevono sessioni né cookie.
+      operationId: recordVisit
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token: { type: string, maxLength: 120 }
+      responses:
+        '200':
+          description: Contatori dopo la visita
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/VisitResult' }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
 
   /api/categories/{id}:
     parameters:
@@ -777,7 +790,8 @@ paths:
       operationId: adminListMedia
       parameters:
         - { name: q, in: query, schema: { type: string }, description: Testo cercato nel nome originale e nell'alt }
-        - { name: unused, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Solo immagini non usate }
+        - { name: unused, in: query, schema: { type: string, enum: ['1', 'true'] }, description: Solo media non usati }
+        - { name: kind, in: query, schema: { $ref: '#/components/schemas/MediaKind' }, description: 'Solo immagini, audio o video' }
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
       responses:
@@ -795,13 +809,15 @@ paths:
         '403': { $ref: '#/components/responses/Problem' }
     post:
       tags: [Admin media]
-      summary: Carica un'immagine (una per richiesta, M2)
+      summary: Carica un'immagine, un audio o un video (uno per richiesta, M2)
       description: |
-        JPEG, PNG, GIF o WebP riconosciuti dal contenuto, con estensione coerente; al massimo 15 MB e
+        Immagini: JPEG, PNG, GIF o WebP riconosciuti dal contenuto, con estensione coerente; al massimo 15 MB e
         2560 × 2560 pixel (il client ridimensiona prima). L'immagine viene ricodificata senza metadati,
         con l'orientamento EXIF applicato; varianti thumb (400), medium (1024) e large (2048) nel formato
         originale e in WebP, senza ingrandimenti. Con `album_id` la foto viene aggiunta in fondo all'album.
         Memoria insufficiente: 422 `insufficient-memory`.
+        Audio (MP3, WAV, OGG, M4A, AAC, FLAC) e video (MP4, WebM), M7: al massimo 30 MB, salvati così come sono
+        (solo la variante original, larghezza e altezza 0); non si possono aggiungere a un album.
       operationId: adminUploadMedia
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
@@ -1695,6 +1711,41 @@ paths:
               schema: { $ref: '#/components/schemas/Settings' }
         '422': { $ref: '#/components/responses/ValidationProblem' }
 
+  /api/admin/visits:
+    get:
+      tags: [Admin sistema]
+      summary: Contatori di visita, paesi e totale del sito (A20)
+      operationId: adminListVisits
+      responses:
+        '200':
+          description: Contatori dal più alto (al massimo 500 articoli)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminVisits' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/visits/reset:
+    post:
+      tags: [Admin sistema]
+      summary: Azzera contatori di visita (A20)
+      description: '`subjects`: soggetti da azzerare ("article:12", "category:3", "home", "site" = totale, "countries" = paesi); `all: true` azzera tutto.'
+      operationId: adminResetVisits
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subjects: { type: array, maxItems: 1000, items: { type: string } }
+                all: { type: boolean }
+      responses:
+        '204': { description: Contatori azzerati }
+        '422': { $ref: '#/components/responses/ValidationProblem' }
+
   /api/admin/audit-log:
     get:
       tags: [Admin sistema]
@@ -1996,9 +2047,10 @@ components:
       allOf:
         - $ref: '#/components/schemas/AdminArticleSummary'
         - type: object
-          required: [body_html]
+          required: [body_html, sidebar]
           properties:
             body_html: { type: string }
+            sidebar: { $ref: '#/components/schemas/ContentSidebar' }
 
     ArticleInput:
       type: object
@@ -2014,6 +2066,7 @@ components:
         access: { $ref: '#/components/schemas/Access' }
         published_at: { type: [string, 'null'], format: date-time, description: 'Null con status published = adesso; una data futura programma la pubblicazione' }
         meta_description: { type: string, maxLength: 300 }
+        sidebar: { $ref: '#/components/schemas/ContentSidebarInput' }
         tags:
           type: array
           maxItems: 50
@@ -2100,7 +2153,7 @@ components:
 
     MenuItem:
       type: object
-      required: [id, parent_id, title, slug, path, url, type, target_id, external_url, is_published, access, ordering, show_in_nav]
+      required: [id, parent_id, title, slug, path, url, type, target_id, external_url, is_published, access, ordering, show_in_nav, sidebar, visit_subject]
       properties:
         id: { type: integer }
         parent_id: { type: [integer, 'null'] }
@@ -2115,6 +2168,8 @@ components:
         access: { $ref: '#/components/schemas/Access' }
         ordering: { type: integer }
         show_in_nav: { type: boolean }
+        sidebar: { $ref: '#/components/schemas/ContentSidebar' }
+        visit_subject: { type: [string, 'null'], description: 'Soggetto del contatore visite della pagina (P22), es. "category:3"' }
 
     MenuItemList:
       type: object
@@ -2139,6 +2194,7 @@ components:
         is_published: { type: boolean, default: true }
         access: { $ref: '#/components/schemas/Access' }
         show_in_nav: { type: boolean, default: true }
+        sidebar: { $ref: '#/components/schemas/ContentSidebarInput' }
 
     NavItem:
       type: object
@@ -2153,7 +2209,7 @@ components:
 
     BlockType:
       type: string
-      enum: [html, latest_articles, login, social_links]
+      enum: [html, latest_articles, login, social_links, iframe, audio, video, image, gallery, visit_counter]
 
     BlockPosition:
       type: string
@@ -2177,10 +2233,24 @@ components:
 
     BlockConfig:
       type: object
-      description: 'Solo per latest_articles: count (1–20, default 5) e category_ids (vuoto = tutte)'
+      description: |
+        Dipende dal tipo: latest_articles (count 1–20, default 5; category_ids, vuoto = tutte); iframe (url https
+        verso content.iframe_hosts, height 100–1200); audio e video (media_id della media library oppure url https
+        verso content.media_hosts, caption; per video poster_media_id); image (media_id, caption, link); gallery
+        (media_ids, 1–30 immagini); visit_counter (show_page, show_total, show_countries).
       properties:
         count: { type: integer, minimum: 1, maximum: 20 }
         category_ids: { type: array, items: { type: integer } }
+        url: { type: string, maxLength: 2048 }
+        height: { type: integer, minimum: 100, maximum: 1200 }
+        media_id: { type: [integer, 'null'], minimum: 1 }
+        poster_media_id: { type: [integer, 'null'], minimum: 1 }
+        media_ids: { type: array, maxItems: 30, items: { type: integer, minimum: 1 } }
+        caption: { type: string, maxLength: 300 }
+        link: { type: string, maxLength: 2048 }
+        show_page: { type: boolean }
+        show_total: { type: boolean }
+        show_countries: { type: boolean }
 
     BlockInput:
       type: object
@@ -2215,6 +2285,131 @@ components:
               title: { type: string }
               url: { $ref: '#/components/schemas/Url' }
               published_at: { type: [string, 'null'], format: date-time }
+        iframe:
+          type: object
+          description: Solo per iframe
+          required: [url, height]
+          properties:
+            url: { type: string }
+            height: { type: integer }
+        media:
+          type: object
+          description: 'Solo per audio e video: url del file (relativo "/media/..." o https esterno) e locandina'
+          required: [url, poster]
+          properties:
+            url: { type: string }
+            poster: { type: [string, 'null'] }
+        caption: { type: string, description: 'Per audio, video e image' }
+        image: { $ref: '#/components/schemas/Image' }
+        link: { type: string, description: 'Solo per image: path interno o URL; vuoto = nessun link' }
+        images: { type: array, description: Solo per gallery, items: { $ref: '#/components/schemas/Image' } }
+        visits:
+          type: object
+          description: Solo per visit_counter
+          required: [show_page, show_total, show_countries]
+          properties:
+            show_page: { type: boolean }
+            show_total: { type: boolean }
+            show_countries: { type: boolean }
+
+    SidebarBlock:
+      type: object
+      description: Widget della colonna destra di un contenuto (P21), con gli stessi tipi e la stessa configurazione dei blocchi
+      required: [type, title, show_title, config, content_html]
+      properties:
+        type: { $ref: '#/components/schemas/BlockType' }
+        title: { type: string, maxLength: 200 }
+        show_title: { type: boolean }
+        config: { $ref: '#/components/schemas/BlockConfig' }
+        content_html: { type: string, description: 'Solo per html; sanitizzato al salvataggio' }
+
+    ContentSidebar:
+      type: object
+      description: 'Colonna destra personalizzata (P21): append = widget sopra i blocchi globali, replace = al loro posto; show_visits false nasconde il contatore visite globale'
+      required: [mode, show_visits, blocks]
+      properties:
+        mode: { type: string, enum: [append, replace] }
+        show_visits: { type: boolean }
+        blocks: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/SidebarBlock' } }
+
+    ContentSidebarInput:
+      description: Assente = invariata; null = quella di default
+      oneOf:
+        - type: 'null'
+        - type: object
+          properties:
+            mode: { type: string, enum: [append, replace] }
+            show_visits: { type: boolean }
+            blocks:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                required: [type]
+                properties:
+                  type: { $ref: '#/components/schemas/BlockType' }
+                  title: { type: string, maxLength: 200 }
+                  show_title: { type: boolean }
+                  config: { $ref: '#/components/schemas/BlockConfig' }
+                  content_html: { type: string }
+
+    PageSidebar:
+      description: Colonna destra della pagina nella forma pubblica; null = solo i blocchi globali
+      oneOf:
+        - type: 'null'
+        - type: object
+          required: [mode, show_visits, blocks]
+          properties:
+            mode: { type: string, enum: [append, replace] }
+            show_visits: { type: boolean }
+            blocks: { type: array, items: { $ref: '#/components/schemas/PublicBlock' }, description: 'Widget con id negativi (-1, -2, ...)' }
+
+    VisitCountry:
+      type: object
+      required: [country, hits]
+      properties:
+        country: { type: string, pattern: '^[A-Z]{2}$', description: Codice ISO 3166-1 alpha-2 }
+        hits: { type: integer }
+
+    VisitSummary:
+      type: object
+      required: [site, countries]
+      properties:
+        site: { type: integer, description: Visitatori unici giornalieri dall'ultimo azzeramento }
+        countries: { type: array, maxItems: 5, items: { $ref: '#/components/schemas/VisitCountry' } }
+
+    VisitResult:
+      allOf:
+        - $ref: '#/components/schemas/VisitSummary'
+        - type: object
+          required: [counted, page]
+          properties:
+            counted: { type: boolean, description: La visita è stata contata (prima del giorno per questo visitatore) }
+            page: { type: [integer, 'null'], description: Visite della pagina }
+
+    AdminVisits:
+      type: object
+      required: [data, site, countries, geoip_available]
+      properties:
+        data:
+          type: array
+          items:
+            type: object
+            required: [subject, type, title, url, hits]
+            properties:
+              subject: { type: string }
+              type: { type: string, enum: [article, category, album, tag, home, album_index, contact] }
+              title: { type: string }
+              url: { type: [string, 'null'] }
+              hits: { type: integer }
+        site:
+          type: object
+          required: [hits, reset_at]
+          properties:
+            hits: { type: integer }
+            reset_at: { type: [string, 'null'], format: date-time }
+        countries: { type: array, items: { $ref: '#/components/schemas/VisitCountry' } }
+        geoip_available: { type: boolean, description: Il database dei paesi (DB-IP Lite) è installato }
 
     SocialLink:
       type: object
@@ -2269,7 +2464,7 @@ components:
 
     Settings:
       type: object
-      required: [site.title, site.tagline, site.footer_html, home.slides, content.iframe_hosts, content.image_hosts, seo.default_description, social.links, contact.recipient_email, contact.intro_html, contact.privacy_html, contact.retention_months]
+      required: [site.title, site.tagline, site.footer_html, home.slides, content.iframe_hosts, content.image_hosts, content.media_hosts, seo.default_description, social.links, contact.recipient_email, contact.intro_html, contact.privacy_html, contact.retention_months]
       properties:
         site.title: { type: string, minLength: 1, maxLength: 120 }
         site.tagline: { type: string, maxLength: 200 }
@@ -2277,6 +2472,7 @@ components:
         home.slides: { type: array, maxItems: 20, items: { $ref: '#/components/schemas/HomeSlide' } }
         content.iframe_hosts: { type: array, maxItems: 50, items: { type: string }, description: Host ammessi negli iframe (solo https) }
         content.image_hosts: { type: array, maxItems: 50, items: { type: string }, description: Host https ammessi per le immagini esterne }
+        content.media_hosts: { type: array, maxItems: 50, items: { type: string }, description: Host https ammessi per audio e video esterni }
         seo.default_description: { type: string, maxLength: 300 }
         social.links: { type: array, maxItems: 30, items: { $ref: '#/components/schemas/SocialLink' } }
         contact.recipient_email: { type: string }
@@ -2294,6 +2490,7 @@ components:
         home.slides: { type: array, items: { $ref: '#/components/schemas/HomeSlide' } }
         content.iframe_hosts: { type: array, items: { type: string } }
         content.image_hosts: { type: array, items: { type: string } }
+        content.media_hosts: { type: array, items: { type: string } }
         seo.default_description: { type: string }
         social.links: { type: array, items: { $ref: '#/components/schemas/SocialLink' } }
         contact.recipient_email: { type: string }
@@ -2392,7 +2589,7 @@ components:
 
     ResolvedHome:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       properties:
         type: { type: string, enum: [home] }
         data:
@@ -2405,10 +2602,12 @@ components:
                 - $ref: '#/components/schemas/Article'
                 - type: 'null'
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     ResolvedArticle:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       properties:
         type: { type: string, enum: [article] }
         data:
@@ -2417,10 +2616,12 @@ components:
           properties:
             article: { $ref: '#/components/schemas/Article' }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     ResolvedCategory:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       properties:
         type: { type: string, enum: [category] }
         data:
@@ -2433,10 +2634,12 @@ components:
             articles: { type: array, items: { $ref: '#/components/schemas/ArticleSummary' } }
             meta: { $ref: '#/components/schemas/PageListMeta' }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     ResolvedTag:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       properties:
         type: { type: string, enum: [tag] }
         data:
@@ -2447,10 +2650,12 @@ components:
             articles: { type: array, items: { $ref: '#/components/schemas/ArticleSummary' } }
             meta: { $ref: '#/components/schemas/PageListMeta' }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     ResolvedSearch:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       properties:
         type: { type: string, enum: [search] }
         data:
@@ -2461,10 +2666,12 @@ components:
             results: { type: array, items: { $ref: '#/components/schemas/SearchResult' } }
             meta: { $ref: '#/components/schemas/PageListMeta' }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     ResolvedAlbumIndex:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       properties:
         type: { type: string, enum: [album_index] }
         data:
@@ -2473,10 +2680,12 @@ components:
           properties:
             albums: { type: array, items: { $ref: '#/components/schemas/AlbumSummary' } }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     ResolvedAlbum:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       properties:
         type: { type: string, enum: [album] }
         data:
@@ -2485,10 +2694,12 @@ components:
           properties:
             album: { $ref: '#/components/schemas/Album' }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     ResolvedContact:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       properties:
         type: { type: string, enum: [contact] }
         data:
@@ -2500,15 +2711,19 @@ components:
             privacy_html: { type: string }
             social_links: { type: array, items: { $ref: '#/components/schemas/SocialLink' } }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     ResolvedPage:
       type: object
-      required: [type, data, meta]
+      required: [type, data, meta, sidebar, visit]
       description: Pagine dell'applicazione senza dati (login, reimpostazione della password)
       properties:
         type: { type: string, enum: [login, password_reset] }
         data: { type: object, maxProperties: 0 }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
+        sidebar: { $ref: '#/components/schemas/PageSidebar' }
+        visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }
 
     # --- Media e album -----------------------------------------------------------------------
 
@@ -2541,17 +2756,35 @@ components:
             medium: { $ref: '#/components/schemas/ImageVariant' }
             large: { $ref: '#/components/schemas/ImageVariant' }
 
+    MediaKind:
+      type: string
+      enum: [image, audio, video]
+
     Media:
-      allOf:
-        - $ref: '#/components/schemas/Image'
-        - type: object
-          required: [original_name, mime, bytes, url, html_src, usage_count, uploaded_by, created_at, updated_at]
-          properties:
+      type: object
+      description: 'Elemento della media library. Per audio e video (M7) larghezza e altezza sono 0 e c''è solo la variante original'
+      required: [id, alt, width, height, variants, kind, original_name, mime, bytes, url, html_src, usage_count, uploaded_by, created_at, updated_at]
+      properties:
+            id: { type: integer }
+            alt: { type: string }
+            width: { type: integer }
+            height: { type: integer }
+            variants:
+              type: object
+              required: [original]
+              properties:
+                original: { $ref: '#/components/schemas/ImageVariant' }
+                thumb: { $ref: '#/components/schemas/ImageVariant' }
+                medium: { $ref: '#/components/schemas/ImageVariant' }
+                large: { $ref: '#/components/schemas/ImageVariant' }
+            kind: { $ref: '#/components/schemas/MediaKind' }
             original_name: { type: string }
-            mime: { type: string, enum: [image/jpeg, image/png, image/gif, image/webp] }
+            mime:
+              type: string
+              enum: [image/jpeg, image/png, image/gif, image/webp, audio/mpeg, audio/wav, audio/ogg, audio/mp4, audio/aac, audio/flac, audio/webm, video/mp4, video/webm]
             bytes: { type: integer }
-            url: { type: string, description: URL dell'originale ricodificato }
-            html_src: { type: string, description: 'Valore per src nei contenuti HTML (relativo, es. media/2026/11/<uuid>/medium.jpg)' }
+            url: { type: string, description: URL dell'originale (per audio e video il file caricato) }
+            html_src: { type: string, description: 'Valore per src nei contenuti HTML (relativo, es. media/2026/11/<uuid>/medium.jpg o .../original.mp3)' }
             usage_count: { type: [integer, 'null'] }
             uploaded_by: { type: [integer, 'null'] }
             created_at: { type: string, format: date-time }
@@ -2561,7 +2794,7 @@ components:
       type: object
       required: [entity_type, entity_id, title]
       properties:
-        entity_type: { type: string, enum: [article, block, settings, album, album_cover] }
+        entity_type: { type: string, enum: [article, block, menu_item, settings, album, album_cover] }
         entity_id: { type: integer }
         title: { type: string }
 

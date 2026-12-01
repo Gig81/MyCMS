@@ -72,6 +72,23 @@ final class Row
     }
 
     /**
+     * Colonna JSON facoltativa decodificata come array (null se assente, NULL o non valida).
+     *
+     * @param array<string, mixed> $row
+     * @return array<mixed>|null
+     */
+    public static function nullableJson(array $row, string $column): ?array
+    {
+        $value = $row[$column] ?? null;
+        if (!\is_string($value) || $value === '') {
+            return null;
+        }
+        $decoded = json_decode($value, true);
+
+        return \is_array($decoded) ? $decoded : null;
+    }
+
+    /**
      * Segnaposto posizionali per una lista IN (...): "?, ?, ?". Con una lista vuota "NULL" (nessun match).
      *
      * @param array<mixed> $values

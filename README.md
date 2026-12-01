@@ -86,7 +86,7 @@ docker compose exec -w /var/www/html/api php php bin/mycms admin:create
 
 In produzione, senza SSH, si usa il setup web: si imposta `SETUP_TOKEN` nel `.env` e si chiama `POST /api/setup`, che applica le migrazioni su un DB vuoto e crea il primo admin (la pagina `/setup` arriva con il pannello di amministrazione).
 
-I dati di esempio (categorie, articoli, tag, menu, blocchi, impostazioni, redirect, 3 album con 20 foto generate) si generano con:
+I dati di esempio (categorie, articoli, tag, menu, blocchi, impostazioni, redirect, 3 album con 20 foto generate, un file audio di prova per il player) si generano con:
 
 ```bash
 docker compose exec -u www-data -w /var/www/html/api php php bin/mycms seed:demo           # su un DB senza contenuti
@@ -94,6 +94,8 @@ docker compose exec -u www-data -w /var/www/html/api php php bin/mycms seed:demo
 ```
 
 Il seed va lanciato come `www-data` (l'utente di Apache), altrimenti le cartelle create in `media/` diventano di root e gli upload dal pannello falliscono. Il pannello è su http://localhost:8080/admin. Il seed crea anche l'utente registrato `socio` (password `Password-socio-di-prova`, solo per lo sviluppo) per provare l'area riservata. Il form dei contatti richiede `APP_KEY` nel `.env`: generala con `bin/mycms key:generate`. Le email inviate in sviluppo si leggono in Mailpit.
+
+Il contatore visite mostra i paesi solo se è presente il database DB-IP Lite (non è nel repository): `bash tools/geoip/download.sh` lo scarica in `api/resources/geoip/`. La CI lo include nel pacchetto di rilascio.
 
 I tipi TypeScript delle API si rigenerano da `api/openapi.yaml` con `docker compose exec node npm run api:types`.
 

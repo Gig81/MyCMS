@@ -8,25 +8,68 @@ import { Button, Modal, Pager, useApi, useDebounced } from '../ui';
 import { runUploadQueue, uploadMedia, type QueueItem } from '../upload';
 
 type Media = Schemas['Media'];
+export type MediaKind = Schemas['MediaKind'];
 
-export function thumbUrl(media: Schemas['Image']): string {
+/** Tipi di file accettati dal selettore, per tipo di media (M1, M7). */
+const ACCEPT: Record<MediaKind, string> = {
+  image: 'image/jpeg,image/png,image/gif,image/webp',
+  audio:
+    'audio/mpeg,audio/wav,audio/x-wav,audio/ogg,audio/mp4,audio/x-m4a,audio/aac,audio/flac,.mp3,.wav,.ogg,.oga,.m4a,.aac,.flac',
+  video: 'video/mp4,video/webm,.mp4,.m4v,.webm',
+};
+
+export const KIND_LABELS: Record<MediaKind, string> = {
+  image: 'Immagini',
+  audio: 'Audio',
+  video: 'Video',
+};
+
+/** Miniatura di un'immagine; stringa vuota per audio e video (che non hanno varianti). */
+export function thumbUrl(media: {
+  variants: { thumb?: { urls: Record<string, string> } };
+}): string {
   const variant = media.variants.thumb;
-  return withBase(Object.values(variant.urls)[0] ?? '');
+  return variant === undefined ? '' : withBase(Object.values(variant.urls)[0] ?? '');
+}
+
+/** Anteprima nella griglia: la miniatura per le immagini, un'icona per audio e video. */
+export function MediaThumb({ media }: { media: Media }) {
+  if (media.kind === 'image') {
+    return <img src={thumbUrl(media)} alt="" loading="lazy" />;
+  }
+  return (
+    <span className={styles.mediaIcon} aria-hidden="true">
+      {media.kind === 'audio' ? '♪' : '▶'}
+      <small>{media.mime.split('/')[1]?.toUpperCase()}</small>
+    </span>
+  );
 }
 
 /** Upload multiplo con coda (M2) e stato per file. */
 export function UploadButton({
   albumId,
   onDone,
-  label = 'Carica immagini',
+  kinds = ['image'],
+  label,
 }: {
   albumId?: number;
   onDone?: (items: QueueItem[]) => void;
+  /** Tipi di file accettati (gli album solo immagini). */
+  kinds?: MediaKind[];
   label?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const client = useQueryClient();
   const [queue, setQueue] = useState<QueueItem[]>([]);
+  const text =
+    label ??
+    (kinds.length === 1 && kinds[0] === 'image'
+      ? 'Carica immagini'
+      : kinds.length === 1 && kinds[0] === 'audio'
+        ? 'Carica audio'
+        : kinds.length === 1 && kinds[0] === 'video'
+          ? 'Carica video'
+          : 'Carica file');
   const start = async (files: File[]) => {
     const result = await runUploadQueue(
       files,
@@ -44,10 +87,10 @@ export function UploadButton({
       <input
         ref={input}
         type="file"
-        accept="image/jpeg,image/png,image/gif,image/webp"
+        accept={kinds.map((kind) => ACCEPT[kind]).join(',')}
         multiple
         hidden
-        aria-label={label}
+        aria-label={text}
         data-testid="upload-input"
         onChange={(e) => {
           const files = Array.from(e.target.files ?? []);
@@ -62,14 +105,14 @@ export function UploadButton({
           input.current?.click();
         }}
       >
-        {label}
+        {text}
       </Button>
       {queue.length > 0 && (
         <div role="status" aria-live="polite">
           <p className={styles.muted}>
             {busy
               ? `Caricamento: ${String(done)} di ${String(queue.length)}…`
-              : `Caricate ${String(done)} di ${String(queue.length)}.`}
+              : `Caricati ${String(done)} di ${String(queue.length)}.`}
           </p>
           <ul className={styles.queue}>
             {queue
@@ -87,21 +130,28 @@ export function UploadButton({
   );
 }
 
-/** Griglia della media library con ricerca e paginazione; `onSelect` riceve l'immagine scelta. */
+/**
+ * Griglia della media library con ricerca e paginazione; `onSelect` riceve il media scelto. Con `kind`
+ * mostra solo quel tipo, altrimenti offre il filtro per tipo.
+ */
 export function MediaGrid({
   onSelect,
   selectedId,
+  kind,
 }: {
   onSelect: (media: Media) => void;
   selectedId?: number;
+  kind?: MediaKind;
 }) {
   const [q, setQ] = useState('');
   const [unused, setUnused] = useState(false);
+  const [filter, setFilter] = useState<MediaKind | ''>('');
   const [page, setPage] = useState(1);
   const query = useDebounced(q);
+  const activeKind = kind ?? filter;
   const list = useApi<{ data: Media[]; meta: Schemas['PageMeta'] }>(
-    ['media', query, unused, page],
-    `/api/admin/media?page=${String(page)}&q=${encodeURIComponent(query)}${unused ? '&unused=1' : ''}`,
+    ['media', query, unused, activeKind, page],
+    `/api/admin/media?page=${String(page)}&q=${encodeURIComponent(query)}${unused ? '&unused=1' : ''}${activeKind === '' ? '' : `&kind=${activeKind}`}`,
   );
   return (
     <div>
@@ -111,13 +161,32 @@ export function MediaGrid({
           style={{ maxWidth: '20rem' }}
           type="search"
           placeholder="Cerca per nome o testo alternativo"
-          aria-label="Cerca immagini"
+          aria-label="Cerca nella media library"
           value={q}
           onChange={(e) => {
             setQ(e.target.value);
             setPage(1);
           }}
         />
+        {kind === undefined && (
+          <select
+            className={styles.input}
+            style={{ maxWidth: '10rem' }}
+            aria-label="Tipo di media"
+            value={filter}
+            onChange={(e) => {
+              setFilter(e.target.value as MediaKind | '');
+              setPage(1);
+            }}
+          >
+            <option value="">Tutti i tipi</option>
+            {(Object.keys(KIND_LABELS) as MediaKind[]).map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABELS[k]}
+              </option>
+            ))}
+          </select>
+        )}
         <label className={styles.check}>
           <input
             type="checkbox"
@@ -127,11 +196,12 @@ export function MediaGrid({
               setPage(1);
             }}
           />
-          Solo non usate
+          Solo non usati
         </label>
       </div>
       {list.data !== undefined && (
         <>
+          {list.data.data.length === 0 && <p className={styles.muted}>Nessun elemento.</p>}
           <ul className={styles.mediaGrid}>
             {list.data.data.map((media) => (
               <li key={media.id}>
@@ -143,10 +213,12 @@ export function MediaGrid({
                     onSelect(media);
                   }}
                 >
-                  <img src={thumbUrl(media)} alt="" loading="lazy" />
+                  <MediaThumb media={media} />
                   <span>{media.original_name}</span>
                   {media.alt === '' ? (
-                    <span className={styles.warning}>Manca il testo alternativo</span>
+                    media.kind === 'image' && (
+                      <span className={styles.warning}>Manca il testo alternativo</span>
+                    )
                   ) : (
                     <span className={styles.muted}>{media.alt}</span>
                   )}
@@ -166,20 +238,28 @@ export function MediaGrid({
   );
 }
 
-/** Finestra di scelta di un'immagine (editor, slide, album), con upload. */
+/** Finestra di scelta di un media (editor, slide, album, widget), con upload. */
 export function MediaPicker({
   onPick,
   onClose,
-  title = "Scegli un'immagine",
+  kind = 'image',
+  title,
 }: {
   onPick: (media: Media) => void;
   onClose: () => void;
+  kind?: MediaKind;
   title?: string;
 }) {
+  const defaultTitle =
+    kind === 'image'
+      ? "Scegli un'immagine"
+      : kind === 'audio'
+        ? 'Scegli un audio'
+        : 'Scegli un video';
   return (
-    <Modal title={title} onClose={onClose} wide>
-      <UploadButton />
-      <MediaGrid onSelect={onPick} />
+    <Modal title={title ?? defaultTitle} onClose={onClose} wide>
+      <UploadButton kinds={[kind]} />
+      <MediaGrid onSelect={onPick} kind={kind} />
     </Modal>
   );
 }

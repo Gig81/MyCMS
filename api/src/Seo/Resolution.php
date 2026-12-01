@@ -13,6 +13,8 @@ final readonly class Resolution
     /**
      * @param array<string, mixed> $data
      * @param array{title: string, description: string, canonical: string, robots: string}|null $meta
+     * @param array<mixed>|null    $storedSidebar colonna destra salvata del contenuto o della voce di menu (P21)
+     * @param array<string, mixed>|null $sidebar colonna destra nella forma pubblica (PageSidebar)
      */
     private function __construct(
         public int $status,
@@ -21,15 +23,30 @@ final readonly class Resolution
         public ?array $meta = null,
         public ?string $location = null,
         public ?string $problem = null,
+        /** Soggetto del contatore visite (P22), null per le pagine che non si contano. */
+        public ?string $subject = null,
+        public ?array $storedSidebar = null,
+        public ?array $sidebar = null,
+        /** Token per POST /api/visits. */
+        public ?string $visit = null,
     ) {}
 
     /**
      * @param array<string, mixed> $data
      * @param array{title: string, description: string, canonical: string, robots: string} $meta
+     * @param array<mixed>|null    $storedSidebar
      */
-    public static function content(string $type, array $data, array $meta): self
+    public static function content(string $type, array $data, array $meta, ?string $subject = null, ?array $storedSidebar = null): self
     {
-        return new self(200, $type, $data, $meta);
+        return new self(200, $type, $data, $meta, subject: $subject, storedSidebar: $storedSidebar);
+    }
+
+    /**
+     * @param array<string, mixed>|null $sidebar
+     */
+    public function withPageExtras(?array $sidebar, ?string $visit): self
+    {
+        return new self($this->status, $this->type, $this->data, $this->meta, $this->location, $this->problem, $this->subject, $this->storedSidebar, $sidebar, $visit);
     }
 
     /** $location: path interno con slash iniziale (senza prefisso di installazione) o URL assoluto. */

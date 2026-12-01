@@ -81,7 +81,7 @@ final class PublicApiTest extends ContentTestCase
     }
 
     #[Test]
-    public function articoloEVisiteUnaVoltaPerSessione(): void
+    public function articoloPubblicato(): void
     {
         $this->loginAsAdmin();
         $moto = self::int($this->createCategory('Moto')['id']);
@@ -92,19 +92,6 @@ final class PublicApiTest extends ContentTestCase
         $article = $this->request('GET', "/api/articles/{$id}")->assertStatus(200);
         self::assertSame('<p>Corpo di Uno.</p>', $article->get('body_html'));
         $this->request('GET', "/api/articles/{$draft}")->assertProblem(404, 'not-found');
-
-        $this->request('POST', "/api/articles/{$id}/hit")->assertProblem(403, 'csrf');
-        $this->fetchCsrfToken();
-        $hits = [];
-        for ($i = 0; $i < 2; ++$i) {
-            $hits[] = $this->request('POST', "/api/articles/{$id}/hit")->assertStatus(200)->get('hits');
-        }
-        self::assertSame([1, 1], $hits);
-
-        $this->asGuest();
-        $this->fetchCsrfToken();
-        self::assertSame(2, $this->request('POST', "/api/articles/{$id}/hit")->assertStatus(200)->get('hits'));
-        $this->request('POST', "/api/articles/{$draft}/hit")->assertProblem(404, 'not-found');
     }
 
     #[Test]

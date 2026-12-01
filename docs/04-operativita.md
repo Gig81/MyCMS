@@ -49,6 +49,8 @@ Pulisce:
 - sessioni scadute (2 ore di inattività, 7 giorni in assoluto);
 - tentativi di login e token di reset scaduti;
 - voci del registro dei 404 non viste da 90 giorni;
+- visite già contate dei giorni precedenti (contatore visite: servono solo a non contare due volte lo
+  stesso visitatore nello stesso giorno);
 - messaggi dei contatti oltre il periodo di conservazione (impostazione, default 12 mesi);
 - file di cache più vecchi di un giorno.
 
@@ -91,9 +93,10 @@ migrazioni sono solo additive all'interno della stessa versione principale.
 | Settimana | Messaggi dei contatti non letti o con email non consegnata («Reinvia l'email») | Pannello → Messaggi |
 | Settimana | Errori nel log (`ERROR`, `CRITICAL`) | `storage/logs/` |
 | Mese | Registro dei 404: link rotti interni o vecchi URL da reindirizzare (pulsante «Crea redirect») | Pannello → Redirect → 404 |
-| Mese | Immagini non usate da eliminare | Pannello → Media → «Solo non usate» |
+| Mese | Media non usati da eliminare | Pannello → Media → «Solo non usati» |
 | Mese | Utenti registrati non più attivi da bloccare | Pannello → Utenti |
 | Trimestre | Registro delle attività degli amministratori | Pannello → Registro |
+| Trimestre | Database dei paesi aggiornato (arriva con ogni release; vedi §9) | Pannello → Visite |
 | A ogni release | Dipendenze con vulnerabilità note | CI (`composer audit`, `npm audit`) e Dependabot |
 
 ## 8. Accesso di emergenza
@@ -107,3 +110,15 @@ migrazioni sono solo additive all'interno della stessa versione principale.
 - **Sospetto di compromissione:** cambia le password degli amministratori (chiude le loro sessioni),
   cambia la password del DB nel `.env` e nel pannello dell'hosting, controlla il Registro e i log.
   `APP_KEY` si può rigenerare: si perde solo la validità dei form dei contatti già aperti.
+
+## 9. Contatore visite e database dei paesi
+
+Il contatore (Pannello → **Visite**) conta una visita al giorno per visitatore e pagina; non salva
+gli indirizzi IP. Si azzera da quella pagina (singola pagina, paesi, totale o tutto) o dal form
+dell'articolo/della voce di menu; si nasconde spegnendo il blocco «Contatore visite» (Blocchi) o,
+su una singola pagina, togliendo «Mostra il contatore visite del sito» nella colonna destra.
+
+I paesi vengono dal file `app/resources/geoip/dbip-country-lite.mmdb` (DB-IP Lite, CC BY 4.0), che la
+CI scarica e mette nel pacchetto a ogni release. Per aggiornarlo senza una nuova release: in locale
+`bash tools/geoip/download.sh`, poi carica via SFTP il file in `app/resources/geoip/`. Se manca, il
+pannello Visite lo segnala e il contatore funziona senza i paesi.

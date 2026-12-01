@@ -6,7 +6,7 @@ import { cx } from '../../shared/cx';
 import styles from '../admin.module.css';
 import { Select, TextInput } from '../fields';
 import { Button, Modal } from '../ui';
-import { ALIGNMENTS, Embed, FigureImage, ReadMore, embedUrl } from './editorNodes';
+import { ALIGNMENTS, Embed, FigureImage, MediaFile, ReadMore, embedUrl } from './editorNodes';
 import { MediaPicker } from './MediaLibrary';
 
 interface Props {
@@ -108,18 +108,87 @@ function FigureDialog({
   );
 }
 
+type MediaFileKind = 'audio' | 'video';
+
+/**
+ * Inserimento di un audio o di un video (P19): dalla media library oppure da un indirizzo https esterno
+ * (l'host deve essere in Impostazioni → Contenuti; il server lo verifica e spiega l'errore).
+ */
+function MediaFileDialog({
+  kind,
+  onClose,
+  onInsert,
+}: {
+  kind: MediaFileKind;
+  onClose: () => void;
+  onInsert: (src: string) => void;
+}) {
+  const [url, setUrl] = useState('');
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState<string | undefined>(undefined);
+  const noun = kind === 'audio' ? 'audio' : 'video';
+  return (
+    <Modal title={kind === 'audio' ? 'Inserisci un audio' : 'Inserisci un video'} onClose={onClose}>
+      <div className={styles.form}>
+        <Button
+          variant="primary"
+          onClick={() => {
+            setPicking(true);
+          }}
+        >
+          Scegli dalla media library
+        </Button>
+        <TextInput
+          label={`Oppure indirizzo esterno del file ${noun}`}
+          type="url"
+          placeholder="https://"
+          value={url}
+          onChange={setUrl}
+          error={error}
+          hint="Solo https, da un host in Impostazioni → Contenuti → «Host ammessi per audio e video». Per YouTube o Vimeo usa il pulsante iframe."
+        />
+        <Button
+          onClick={() => {
+            if (!/^https:\/\/[^/\s]+/i.test(url.trim())) {
+              setError("L'indirizzo deve iniziare con https://");
+              return;
+            }
+            onInsert(url.trim());
+          }}
+        >
+          Inserisci l'indirizzo
+        </Button>
+      </div>
+      {picking && (
+        <MediaPicker
+          kind={kind}
+          onClose={() => {
+            setPicking(false);
+          }}
+          onPick={(media) => {
+            setPicking(false);
+            onInsert(media.html_src);
+          }}
+        />
+      )}
+    </Modal>
+  );
+}
+
 function Toolbar({
   editor,
   readMore,
   iframeHosts,
   onPickImage,
   onEditImage,
+  onPickMedia,
 }: {
   editor: Editor;
   readMore: boolean;
   iframeHosts: string[];
   onPickImage: () => void;
   onEditImage: () => void;
+  onPickMedia: (kind: MediaFileKind) => void;
 }) {
   const state = useEditorState({
     editor,
@@ -272,6 +341,22 @@ function Toolbar({
         ▶
       </ToolButton>
       <ToolButton
+        label="Audio (player)"
+        onClick={() => {
+          onPickMedia('audio');
+        }}
+      >
+        ♪
+      </ToolButton>
+      <ToolButton
+        label="Video da file (player)"
+        onClick={() => {
+          onPickMedia('video');
+        }}
+      >
+        🎞
+      </ToolButton>
+      <ToolButton
         label="Inserisci tabella"
         onClick={() => {
           chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
@@ -348,7 +433,8 @@ function Toolbar({
 
 /**
  * Editor dei campi HTML (A4): TipTap con paragrafi, H2–H4, enfasi, liste, citazioni, tabelle, link,
- * immagini dalla media library con didascalia e allineamento, iframe e separatore "Leggi tutto",
+ * immagini dalla media library con didascalia e allineamento, iframe, audio e video (P19) e
+ * separatore "Leggi tutto",
  * più modalità sorgente HTML e anteprima. Il server sanitizza comunque al salvataggio (§9.1).
  */
 export function RichEditor({ label, value, onChange, readMore = false, iframeHosts = [] }: Props) {
@@ -356,6 +442,7 @@ export function RichEditor({ label, value, onChange, readMore = false, iframeHos
   const [source, setSource] = useState(value);
   const [picking, setPicking] = useState(false);
   const [figure, setFigure] = useState<FigureAttrs | null>(null);
+  const [mediaKind, setMediaKind] = useState<MediaFileKind | null>(null);
 
   const editor = useEditor({
     // Niente <style> iniettato: la CSP lo bloccherebbe (§9.1). Le regole di base sono in admin.module.css.
@@ -370,6 +457,7 @@ export function RichEditor({ label, value, onChange, readMore = false, iframeHos
       TableKit.configure({ table: { resizable: false } }),
       FigureImage,
       Embed,
+      MediaFile,
       ReadMore,
     ],
     content: value,
@@ -429,6 +517,7 @@ export function RichEditor({ label, value, onChange, readMore = false, iframeHos
               onEditImage={() => {
                 setFigure(editor.getAttributes('figureImage') as FigureAttrs);
               }}
+              onPickMedia={setMediaKind}
             />
             <div className={styles.editorContent}>
               <EditorContent editor={editor} />
@@ -468,6 +557,22 @@ export function RichEditor({ label, value, onChange, readMore = false, iframeHos
                 type: 'figureImage',
                 attrs: { src: media.html_src, alt: media.alt, caption: '', align: '' },
               })
+              .run();
+          }}
+        />
+      )}
+      {mediaKind !== null && (
+        <MediaFileDialog
+          kind={mediaKind}
+          onClose={() => {
+            setMediaKind(null);
+          }}
+          onInsert={(src) => {
+            setMediaKind(null);
+            editor
+              .chain()
+              .focus()
+              .insertContent({ type: 'mediaFile', attrs: { kind: mediaKind, src } })
               .run();
           }}
         />

@@ -11,6 +11,7 @@ use MyCms\Domain\Clock;
 use MyCms\Domain\Content\MenuItemType;
 use MyCms\Domain\Content\Slug;
 use MyCms\Domain\Media\Album;
+use MyCms\Domain\Media\MediaKind;
 use MyCms\Infrastructure\Html\HtmlSanitizer;
 use MyCms\Infrastructure\Persistence\AlbumRepository;
 use MyCms\Infrastructure\Persistence\MediaRepository;
@@ -90,8 +91,14 @@ final readonly class AlbumService
         if (\count(array_unique($ids)) !== \count($ids)) {
             throw ValidationException::field('photos', 'La stessa immagine compare due volte.');
         }
-        if (\count($this->media->findMany($ids)) !== \count($ids)) {
+        $found = $this->media->findMany($ids);
+        if (\count($found) !== \count($ids)) {
             throw ValidationException::field('photos', 'Una o più immagini non esistono.');
+        }
+        foreach ($found as $item) {
+            if (MediaKind::fromMime($item->mime) !== MediaKind::Image) {
+                throw ValidationException::field('photos', 'Un album può contenere solo immagini.');
+            }
         }
         if ($coverMediaId !== null && !\in_array($coverMediaId, $ids, true)) {
             throw ValidationException::field('cover_media_id', 'La copertina deve essere una delle foto dell\'album.');
@@ -122,7 +129,7 @@ final readonly class AlbumService
         return [
             'title' => $data->title,
             'slug' => $slug,
-            'description_html' => $this->sanitizer->purify($data->descriptionHtml),
+            'description_html' => $this->sanitizer->purifyField('description_html', $data->descriptionHtml),
             'event_date' => $data->eventDate,
             'access' => $data->access->value,
             'is_published' => $data->isPublished,

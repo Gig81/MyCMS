@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { sendJson, type Schemas } from '../../shared/api';
+import type { Schemas } from '../../shared/api';
 import { ArticleBlogList, ArticleMeta, ArticleTable } from '../components/ArticleList';
 import {
   ChangePasswordForm,
@@ -23,17 +23,8 @@ import styles from './Views.module.css';
 
 type Article = Schemas['Article'];
 
-/** Corpo dell'articolo (P6). Le visite si contano lato server, una per sessione. */
+/** Corpo dell'articolo (P6). Le visite si registrano nel Layout (P22). */
 function ArticleBody({ article, heading = true }: { article: Article; heading?: boolean }) {
-  const counted = useRef<number | null>(null);
-  useEffect(() => {
-    if (counted.current === article.id) {
-      return;
-    }
-    counted.current = article.id;
-    sendJson('POST', `/api/articles/${String(article.id)}/hit`).catch(() => undefined);
-  }, [article.id]);
-
   return (
     <article>
       {heading && <h1>{article.title}</h1>}

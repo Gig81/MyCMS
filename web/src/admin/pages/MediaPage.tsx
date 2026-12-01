@@ -20,6 +20,7 @@ type MediaDetail = Schemas['MediaDetail'];
 const USAGE_LABELS: Record<string, string> = {
   article: 'Articolo',
   block: 'Blocco',
+  menu_item: 'Pagina (voce di menu)',
   settings: 'Impostazioni',
   album: 'Album',
   album_cover: "Copertina dell'album",
@@ -40,15 +41,21 @@ function MediaDetailPanel({ id, onDeleted }: { id: number; onDeleted: (text: str
   }
   const value = alt ?? media.alt;
   return (
-    <section className={styles.card} aria-label="Dettaglio dell'immagine">
+    <section className={styles.card} aria-label="Dettaglio del media">
       {notice !== null && <Notice kind={notice.kind}>{notice.text}</Notice>}
-      <img src={thumbUrl(media)} alt="" style={{ maxWidth: '100%' }} />
+      {media.kind === 'image' && <img src={thumbUrl(media)} alt="" style={{ maxWidth: '100%' }} />}
+      {media.kind === 'audio' && (
+        <audio controls preload="metadata" src={withBase(media.url)} style={{ width: '100%' }} />
+      )}
+      {media.kind === 'video' && (
+        <video controls preload="metadata" src={withBase(media.url)} style={{ maxWidth: '100%' }} />
+      )}
       <p>
         <strong>{media.original_name}</strong>
         <br />
         <span className={styles.muted}>
-          {media.width} × {media.height} px · {Math.round(media.bytes / 1024)} KB ·{' '}
-          {formatDateTime(media.created_at)}
+          {media.kind === 'image' ? `${String(media.width)} × ${String(media.height)} px · ` : ''}
+          {Math.round(media.bytes / 1024)} KB · {formatDateTime(media.created_at)}
         </span>
       </p>
       <form
@@ -71,7 +78,7 @@ function MediaDetailPanel({ id, onDeleted }: { id: number; onDeleted: (text: str
           value={value}
           onChange={setAlt}
           hint={
-            value === '' ? (
+            value === '' && media.kind === 'image' ? (
               <span className={styles.warning}>
                 Manca: descrivi l'immagine per chi non la vede (§9.4).
               </span>
@@ -84,7 +91,7 @@ function MediaDetailPanel({ id, onDeleted }: { id: number; onDeleted: (text: str
       </form>
       <h3>Utilizzi</h3>
       {media.usages.length === 0 ? (
-        <p className={styles.muted}>Non usata.</p>
+        <p className={styles.muted}>Non usato.</p>
       ) : (
         <ul>
           {media.usages.map((u) => (
@@ -106,7 +113,7 @@ function MediaDetailPanel({ id, onDeleted }: { id: number; onDeleted: (text: str
           onConfirm={() => {
             remove.mutate(undefined, {
               onSuccess: () => {
-                onDeleted(`«${media.original_name}» eliminata.`);
+                onDeleted(`«${media.original_name}» eliminato.`);
               },
               onError: (err) => {
                 setNotice({ kind: 'error', text: errorMessage(err) });
@@ -116,7 +123,7 @@ function MediaDetailPanel({ id, onDeleted }: { id: number; onDeleted: (text: str
         />
       </div>
       {media.usages.length > 0 && (
-        <p className={styles.hint}>Un'immagine in uso non si può eliminare.</p>
+        <p className={styles.hint}>Un media in uso non si può eliminare.</p>
       )}
     </section>
   );
@@ -128,7 +135,7 @@ export function MediaPage() {
   const [notice, setNotice] = useState<string | null>(null);
   return (
     <>
-      <PageHeader title="Media" actions={<UploadButton />} />
+      <PageHeader title="Media" actions={<UploadButton kinds={['image', 'audio', 'video']} />} />
       {notice !== null && <Notice>{notice}</Notice>}
       <div
         className={styles.cards}
@@ -141,7 +148,7 @@ export function MediaPage() {
           }}
         />
         {selected === null ? (
-          <p className={styles.muted}>Seleziona un'immagine per vederne i dettagli.</p>
+          <p className={styles.muted}>Seleziona un elemento per vederne i dettagli.</p>
         ) : (
           <MediaDetailPanel
             key={selected}

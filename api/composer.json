@@ -9,6 +9,7 @@
         "ext-json": "*",
         "ext-pdo": "*",
         "ezyang/htmlpurifier": "^4.18",
+        "maxmind-db/reader": "^1.12",
         "monolog/monolog": "^3.12",
         "php-di/php-di": "^7.0",
         "phpmailer/phpmailer": "^7.2",

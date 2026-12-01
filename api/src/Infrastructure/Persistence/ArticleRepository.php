@@ -17,7 +17,7 @@ final readonly class ArticleRepository
 {
     private const BASE = 'a.id, a.category_id, a.title, a.slug, a.intro_html, a.status, a.is_featured, a.access, a.author_id,
         u.display_name AS author_name, a.published_at, a.hits, a.meta_description, a.created_at, a.updated_at, a.body_html <> \'\' AS has_body';
-    private const FULL = self::BASE . ', a.body_html';
+    private const FULL = self::BASE . ', a.body_html, a.sidebar';
     private const FROM = 'FROM articles a LEFT JOIN users u ON u.id = a.author_id';
 
     /** Ordinamenti ammessi nell'elenco admin: parametro → colonna. */
@@ -220,6 +220,13 @@ final readonly class ArticleRepository
         $this->db->execute('UPDATE articles SET hits = hits + 1 WHERE id = ?', [$id]);
     }
 
+    public function hits(int $id): ?int
+    {
+        $value = $this->db->fetchValue('SELECT hits FROM articles WHERE id = ?', [$id]);
+
+        return $value === null || $value === false ? null : (int) $value;
+    }
+
     /**
      * @param PublicFilter $filter
      * @return array{0: string, 1: array<string, mixed>}
@@ -277,6 +284,7 @@ final readonly class ArticleRepository
             metaDescription: Row::string($row, 'meta_description'),
             createdAt: Row::date($row, 'created_at'),
             updatedAt: Row::date($row, 'updated_at'),
+            sidebar: Row::nullableJson($row, 'sidebar'),
         );
     }
 }

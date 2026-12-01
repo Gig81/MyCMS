@@ -21,8 +21,9 @@ Funzionalità:
 - articoli organizzati in categorie ad albero, con tag;
 - menu di navigazione ad albero con voci di tipo diverso;
 - album fotografici con lightbox;
-- media library per le immagini;
-- blocchi laterali configurabili;
+- media library per immagini, audio e video, con player audio/video integrato;
+- blocchi laterali configurabili e colonna destra personalizzabile per ogni pagina e articolo;
+- contatore visite con i paesi dei visitatori;
 - area riservata agli utenti registrati;
 - pagina contatti con form e link ai profili pubblici;
 - ricerca full-text;
@@ -36,8 +37,8 @@ Sviluppi possibili non ancora previsti: §13.
 
 | Livello | Tecnologia |
 |---|---|
-| Frontend | React 19, TypeScript (`strict`), Vite, React Router, TanStack Query, TipTap (editor), CSS Modules |
-| Backend | PHP 8.4, Slim 4, PHP-DI, PDO (senza ORM), Phinx (migrazioni), HTMLPurifier, Monolog, PHPMailer (`mail()`/SMTP), symfony/console (CLI), phpdotenv |
+| Frontend | React 19, TypeScript (`strict`), Vite, React Router, TanStack Query, TipTap (editor), CSS Modules, Video.js 10 (`@videojs/react`, player audio/video, P19) |
+| Backend | PHP 8.4, Slim 4, PHP-DI, PDO (senza ORM), Phinx (migrazioni), HTMLPurifier, Monolog, PHPMailer (`mail()`/SMTP), symfony/console (CLI), phpdotenv, maxmind-db/reader (paesi dei visitatori, P22) |
 | Database | MySQL 8.0, InnoDB, `utf8mb4` / `utf8mb4_unicode_ci`, `sql_mode` strict |
 | Immagini | Estensione GD (JPEG, PNG, GIF, WebP, AVIF) |
 | Test | PHPUnit, Vitest + Testing Library, Playwright |
@@ -141,20 +142,23 @@ Convenzioni:
 | `login_attempts` | `ip`, `username`, `attempted_at`, `success` | INDEX(`ip`,`attempted_at`), INDEX(`username`,`attempted_at`) |
 | `password_resets` | `user_id`, `token_hash`, `expires_at`, `used_at` | — |
 | `categories` | `parent_id` NULL, `title`, `slug`, `path`, `description_html`, `access` ENUM(`public`,`registered`), `is_published`, `ordering`, `meta_description` | UNIQUE(`path`), UNIQUE(`parent_id`,`slug`) |
-| `articles` | `category_id`, `title`, `slug`, `intro_html`, `body_html`, `status` ENUM(`draft`,`published`,`trashed`), `is_featured`, `access`, `author_id`, `published_at`, `hits`, `meta_description` | UNIQUE(`category_id`,`slug`), FULLTEXT(`title`,`intro_html`,`body_html`), INDEX(`status`,`published_at`) |
+| `articles` | `category_id`, `title`, `slug`, `intro_html`, `body_html`, `status` ENUM(`draft`,`published`,`trashed`), `is_featured`, `access`, `author_id`, `published_at`, `hits` (visite, P22), `meta_description`, `sidebar` JSON NULL (colonna destra, P21) | UNIQUE(`category_id`,`slug`), FULLTEXT(`title`,`intro_html`,`body_html`), INDEX(`status`,`published_at`) |
 | `tags` | `title`, `slug` | UNIQUE(`slug`) |
 | `article_tag` | `article_id`, `tag_id` | PK composta |
-| `menu_items` | `parent_id` NULL, `title`, `slug`, `path`, `type` ENUM(`home`,`article`,`category_blog`,`category_list`,`album_index`,`album`,`tag`,`contact`,`external_url`), `target_id` NULL, `url` NULL, `is_published`, `access`, `ordering`, `show_in_nav` | UNIQUE(`path`) |
+| `menu_items` | `parent_id` NULL, `title`, `slug`, `path`, `type` ENUM(`home`,`article`,`category_blog`,`category_list`,`album_index`,`album`,`tag`,`contact`,`external_url`), `target_id` NULL, `url` NULL, `is_published`, `access`, `ordering`, `show_in_nav`, `sidebar` JSON NULL (colonna destra, P21) | UNIQUE(`path`) |
 | `albums` | `title`, `slug`, `description_html`, `event_date` NULL, `cover_media_id` NULL, `access`, `is_published`, `ordering` | UNIQUE(`slug`) |
 | `album_photos` | `album_id`, `media_id`, `caption`, `ordering` | UNIQUE(`album_id`,`media_id`) |
-| `media` | `storage_path`, `original_name`, `mime`, `width`, `height`, `bytes`, `variants` JSON, `alt`, `uploaded_by` | — |
-| `media_usage` | `media_id`, `entity_type`, `entity_id` | Serve a bloccare l'eliminazione di media in uso. Aggiornata a ogni salvataggio di articoli (immagini in `intro_html`/`body_html`), blocchi `html` e impostazioni (campi html e `home.slides`, `entity_id` 0). Foto e copertine degli album si ricavano direttamente da `album_photos` e `albums` |
-| `blocks` | `title`, `show_title`, `type` ENUM(`html`,`latest_articles`,`login`,`social_links`), `position` ENUM(`sidebar`,`footer`), `config` JSON, `content_html`, `is_published`, `ordering` | — |
+| `media` | `storage_path`, `original_name`, `mime`, `width`, `height`, `bytes`, `variants` JSON, `alt`, `uploaded_by` | Il tipo (immagine, audio, video) si ricava da `mime`; per audio e video `width`/`height` valgono 0 e c'è solo la variante `original` (M7) |
+| `media_usage` | `media_id`, `entity_type`, `entity_id` | Serve a bloccare l'eliminazione di media in uso. Aggiornata a ogni salvataggio di articoli (media in `intro_html`/`body_html` e nella colonna destra), voci di menu (colonna destra, `entity_type` `menu_item`), blocchi (testo html e media scelti per id) e impostazioni (campi html e `home.slides`, `entity_id` 0). Foto e copertine degli album si ricavano direttamente da `album_photos` e `albums` |
+| `blocks` | `title`, `show_title`, `type` ENUM(`html`,`latest_articles`,`login`,`social_links`,`iframe`,`audio`,`video`,`image`,`gallery`,`visit_counter`), `position` ENUM(`sidebar`,`footer`), `config` JSON, `content_html`, `is_published`, `ordering` | — |
 | `contact_messages` | `name`, `email`, `subject`, `message`, `ip`, `user_agent`, `status` ENUM(`new`,`read`,`archived`,`spam`), `mail_sent`, `created_at` | INDEX(`status`,`created_at`) |
 | `settings` | `key` (PK), `value` JSON | — |
 | `redirects` | `source_path`, `target_path`, `status_code` (301/302/410), `hits`, `last_hit_at` | UNIQUE(`source_path`) |
 | `not_found_log` | `path`, `referer`, `hits`, `first_seen_at`, `last_seen_at` | UNIQUE(`path`) |
 | `audit_log` | `user_id`, `action`, `entity_type`, `entity_id`, `created_at` | — |
+| `visit_counters` | `subject` (PK: `category:<id>`, `album:<id>`, `tag:<id>`, `home`, `album_index`, `contact`, `site` = totale), `hits`, `reset_at`, `updated_at` | Visite delle pagine diverse dagli articoli (che usano `articles.hits`) e del sito (P22) |
+| `visit_log` | `day` DATE, `visitor` BINARY(16), `subject` | PK(`day`,`visitor`,`subject`). Visite già contate oggi; `visitor` è un HMAC di IP e user agent con il giorno come sale (mai l'IP). Righe eliminate dopo 2 giorni (§9.5) |
+| `visit_countries` | `country` CHAR(2) (PK), `hits` | Visitatori unici giornalieri per paese (P22) |
 
 **Regole delle voci di menu:** `path` = path del genitore + slug; la home ha path vuoto (una sola, al primo livello, con `target_id` facoltativo: l'articolo mostrato in home); i link esterni non hanno path. Al massimo 3 livelli. Un path non può iniziare con un segmento riservato (`api`, `admin`, `assets`, `media`, `setup`, `articolo`, `categoria`, `tag`, `album`, `cerca`, `accedi`, `contatti`, ...), salvo le voci `album_index` su `/album` e `contact` su `/contatti`. Eliminare una voce con sottovoci, o un contenuto usato da una voce (categoria, articolo, tag), dà 409.
 
@@ -163,6 +167,7 @@ Convenzioni:
 - `home.slides` (array di {media_id, title, link});
 - `content.iframe_hosts` (allowlist dei domini iframe);
 - `content.image_hosts` (allowlist dei domini https da cui i contenuti HTML e i blocchi possono caricare immagini esterne; vuota di default);
+- `content.media_hosts` (allowlist dei domini https da cui il sito può riprodurre audio e video esterni, P19; vuota di default);
 - `seo.default_description`;
 - `social.links`: array ordinato di {network, url, label}. Network previsti: `qrz`, `eqsl`, `facebook`, `instagram`, `linkedin`, `github`, `telegram`, `other`;
 - `contact.recipient_email`, `contact.intro_html`, `contact.privacy_html`, `contact.retention_months` (default 12).
@@ -180,7 +185,7 @@ Convenzioni:
 | P3 | **Home**: slideshow da `home.slides` (autoplay disattivabile, controlli accessibili) + contenuto dell'articolo collegato alla voce `home` |
 | P4 | **Blog di categoria**: articoli pubblicati della categoria e delle sottocategorie, paginati (`?page=`), con introduzione e "Leggi tutto" se `body_html` non è vuoto. In evidenza in cima, poi per `published_at` decrescente |
 | P5 | **Elenco di categoria**: tabella paginata con titolo, data e visite |
-| P6 | **Articolo**: titolo, data, categoria (link), tag (link), `intro_html` + `body_html`. Le visite si incrementano lato server con una sola visita per sessione e articolo |
+| P6 | **Articolo**: titolo, data, categoria (link), tag (link), `intro_html` + `body_html`. Le visite si contano come in P22 |
 | P7 | **Pagina tag**: articoli con quel tag, paginati |
 | P8 | **Indice album**: griglia di copertine con titolo e data |
 | P9 | **Album**: griglia di miniature (immagini responsive con `srcset` e lazy-loading). Lightbox con frecce, tastiera, swipe, didascalia, contatore e chiusura con ESC |
@@ -193,6 +198,10 @@ Convenzioni:
 | P16 | **Anti-spam del form** (senza servizi esterni): campo honeypot, tempo minimo di compilazione (≥ 3 s, con timestamp firmato da `APP_KEY`), rate limit di 3 invii/ora e 10/giorno per IP, limite di 5.000 caratteri, blocco dei messaggi con più di 3 URL. Un messaggio scartato riceve comunque una risposta di successo generica (nessun indizio ai bot) e viene salvato con `status=spam` |
 | P17 | **Invio**: il messaggio viene salvato in `contact_messages` e inviato via mailer a `contact.recipient_email`, con `Reply-To` uguale all'email del mittente e oggetto prefissato `[MyCms]`. Il fallimento dell'email non perde il messaggio (`mail_sent=0`, visibile in admin). Gli header sono protetti da injection (niente CR/LF nei campi) |
 | P18 | **Blocco `social_links`**: mostra i profili di `social.links` in sidebar o footer |
+| P19 | **Player audio e video**: gli elementi `<audio>` e `<video>` dei contenuti HTML e i blocchi/widget `audio` e `video` diventano un player Video.js 10 (`@videojs/react`, Apache-2.0, caricato in un chunk separato solo dove serve) con una skin propria: play/pausa, **stop** (pausa e ritorno all'inizio), **ripeti** (pulsante a due stati, `aria-pressed`), barra di avanzamento, tempo, volume e, per i video, schermo intero; scorciatoie da tastiera e annunci per gli screen reader. Comandi sempre visibili, etichette in italiano dal pacchetto di lingua di Video.js (scelto dal `lang` della pagina). Sorgente: file della media library (M7) oppure URL https da un host di `content.media_hosts`; un host non ammesso dà 422 con un messaggio che indica dove aggiungerlo. Nessuna risorsa esterna e nessuno stile inline nel markup (CSP); mentre il player si carica, o senza JavaScript, resta il player nativo |
+| P20 | **Blocchi multimediali**: `iframe` (URL https da `content.iframe_hosts`, altezza), `audio`, `video` (con locandina facoltativa), `image` (con didascalia e link), `gallery` (fino a 30 immagini con la lightbox di P9) e `visit_counter` (P22), sia come blocchi globali (A18) sia come widget della colonna destra (P21). Un media eliminato o mancante fa sparire il blocco |
+| P21 | **Colonna destra per contenuto**: ogni articolo e ogni pagina (voce di menu) può avere fino a 10 widget (testo, iframe, audio, video, immagine, galleria, contatore, ultimi articoli), mostrati sopra i blocchi globali della sidebar oppure al loro posto, e può nascondere il contatore visite globale. Un articolo senza colonna propria usa quella della voce di menu che lo punta; le sottocategorie quella della voce di categoria. Il dato arriva con la risoluzione della pagina (`sidebar`), senza query in più per gli articoli |
+| P22 | **Contatore visite**: si contano home, pagine di categoria, tag, album, indice degli album, contatti e articoli, più il totale del sito (visitatori unici giornalieri) e i paesi. Una visita vale **una volta al giorno** (Europe/Rome) per visitatore e pagina: refresh e accessi ripetuti non contano. Il visitatore è un hash HMAC di IP e user agent con il giorno come sale; l'IP non viene salvato. Non contano bot e crawler (user agent), prefetch/prerender, richieste da altri siti (`Sec-Fetch-Site`/`Origin`) e amministratori. La SPA invia la visita con il token firmato `visit` della risoluzione (`POST /api/visits`, senza cookie né sessione). Paesi dal database locale DB-IP Lite (CC BY 4.0, attribuzione nel pannello), senza servizi esterni. Il blocco `visit_counter` mostra in modo discreto visite della pagina, totale e primi 5 paesi |
 
 ### 6.2 Pannello di amministrazione (`/admin`, solo ruolo `admin`)
 
@@ -206,12 +215,15 @@ Convenzioni:
 | A6 | **Categorie**: albero con creazione, modifica, riordino e spostamento. Il `path` viene ricalcolato insieme a quello dei discendenti. L'eliminazione è bloccata se la categoria contiene articoli |
 | A7 | **Tag**: CRUD e unione di due tag |
 | A8 | **Menu**: albero con drag & drop. Il tipo di voce determina il selettore di destinazione (articolo, categoria, album, tag, URL). `path` generato da slug e genitori, modificabile |
-| A9 | **Media library**: griglia con ricerca, upload multiplo (coda sequenziale), modifica dell'alt text, dettaglio con gli utilizzi, eliminazione bloccata se il media è in uso |
+| A9 | **Media library**: griglia con ricerca e filtro per tipo (immagini, audio, video), upload multiplo (coda sequenziale), modifica dell'alt text, dettaglio con anteprima e utilizzi, eliminazione bloccata se il media è in uso |
 | A10 | **Album**: CRUD, upload multiplo delle foto direttamente nell'album, riordino con drag & drop, didascalie, copertina, data dell'evento, accesso |
 | A11 | **Blocchi**: CRUD per i tipi `html` (editor come A4), `latest_articles` (config: numero, categorie), `login` e `social_links` (P18). Con posizione e ordinamento |
+| A18 | **Blocchi multimediali** (P20): editor della configurazione per tipo, condiviso con i widget di A19, con scelta dei media dalla media library filtrata per tipo |
+| A19 | **Colonna destra** nel form dell'articolo e della voce di menu (P21): modalità, contatore visite, elenco ordinabile di widget. Assente nella richiesta = invariata; `null` = default |
+| A20 | **Visite** (P22): pagina con totale del sito, paesi, contatori di pagine e articoli; azzeramento singolo, dei paesi, del totale o di tutto (in `audit_log`). Visite della pagina e azzeramento anche nei form di articolo e voce di menu. Il contatore si nasconde spegnendo il blocco `visit_counter` o, su una pagina, con l'opzione di A19 |
 | A12 | **Utenti**: CRUD, ruolo, blocco, forzatura del cambio password. Un admin non può eliminare o declassare se stesso, e deve sempre restare almeno un admin |
 | A13 | **Redirect**: CRUD, importazione CSV (`source,target,status`), elenco dei 404 con un'azione "crea redirect" |
-| A14 | **Impostazioni**: le chiavi di §5, con editor per le slide della home e la allowlist iframe |
+| A14 | **Impostazioni**: le chiavi di §5, con editor per le slide della home e le allowlist di iframe, immagini e audio/video |
 | A15 | Ogni modifica a contenuti, utenti e impostazioni viene scritta in `audit_log` |
 | A16 | **Messaggi di contatto**: elenco con filtri per stato, dettaglio, segna come letto/archiviato/spam, eliminazione, reinvio dell'email se `mail_sent=0`, badge dei nuovi messaggi nella dashboard. I messaggi più vecchi di `contact.retention_months` vengono eliminati dalla manutenzione automatica (§9.5) |
 | A17 | **Profili social e contatti** nelle Impostazioni: editor ordinabile di `social.links`, email destinataria, testi introduttivo e privacy |
@@ -226,6 +238,7 @@ Convenzioni:
 | M4 | Varianti generate: `thumb` 400 px, `medium` 1024 px, `large` 2048 px sul lato lungo, ognuna in formato originale + **WebP**, più l'originale ricodificato. Nessun ingrandimento: `medium` e `large` esistono solo se l'immagine è più grande (`thumb` sempre). Di una GIF animata resta il primo fotogramma. Prima di caricare l'immagine la memoria necessaria viene stimata: se non basta, 422 `insufficient-memory` (gestito, il client lo mostra). Picco misurato: circa 70 MB per una foto 2560 × 2560 |
 | M5 | Percorso: `media/YYYY/MM/<uuid>/<variante>.<ext>`. Nome file generato; nome originale salvato solo in DB |
 | M6 | Nella cartella `media/` non è possibile eseguire script: l'applicazione vi scrive un `.htaccess` (se manca) che nega i file eseguibili e i file nascosti, risponde 404 ai file mancanti senza passare da `index.php` e imposta la cache di 30 giorni con `mod_expires` |
+| M7 | **Audio e video**: audio MP3, WAV, OGG, M4A, AAC, FLAC; video MP4, WebM. Tipo verificato con `fileinfo` ed estensione coerente, al massimo 30 MB (sotto i 32 MB di upload dell'hosting, §3). Senza ffmpeg sull'hosting il file non viene ricodificato: si salva così com'è come `original.<ext>` (i metadati, es. tag ID3, restano). Non si possono aggiungere agli album né usare come slide o immagini dei widget |
 
 ### 6.4 Inizializzazione: creazione del primo admin
 
@@ -244,10 +257,11 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | Metodo | Endpoint | Descrizione |
 |---|---|---|
 | GET | `/api/site` | Impostazioni pubbliche, menu, blocchi, utente corrente |
-| GET | `/api/resolve?path=` | `{ type, data, meta }` per qualunque path pubblico, oppure `{ redirect: { location, status } }` (forma non canonica o regola di `redirects`), oppure problem+json 404, 401 (`login-required`) o 410. Gli altri parametri (`page`, `q`) sono quelli della pagina. `meta` contiene title, description, canonical e robots per la shell (§9.3) |
+| GET | `/api/resolve?path=` | `{ type, data, meta, sidebar, visit }` per qualunque path pubblico (`sidebar`: colonna destra della pagina, P21; `visit`: token per P22), oppure `{ redirect: { location, status } }` (forma non canonica o regola di `redirects`), oppure problem+json 404, 401 (`login-required`) o 410. Gli altri parametri (`page`, `q`) sono quelli della pagina. `meta` contiene title, description, canonical e robots per la shell (§9.3) |
 | GET | `/api/articles` | Filtri `category` (id, sottocategorie comprese), `tag` (slug), `featured`, `page` |
 | GET | `/api/articles/{id}` | — |
-| POST | `/api/articles/{id}/hit` | Incremento delle visite (idempotente per sessione) |
+| GET | `/api/visits` | Totale del sito e primi paesi (P22) |
+| POST | `/api/visits` | Registra la visita di una pagina (`{ token }`, P22) e restituisce i contatori. Senza CSRF (§9.1) |
 | GET | `/api/categories/{id}` | — |
 | GET | `/api/tags/{slug}` | — |
 | GET | `/api/albums` | Album pubblicati con copertina (`{ data }`) |
@@ -277,7 +291,7 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | PUT | `/api/admin/categories/tree` |
 | PUT | `/api/admin/menu-items/tree` (riordino e spostamento in blocco) |
 | POST | `/api/admin/tags/{id}/merge` |
-| POST, GET | `/api/admin/media` (POST `multipart/form-data`: `file`, `alt`, `album_id` facoltativo per aggiungere la foto in fondo a un album; GET con `q` e `unused=1`) |
+| POST, GET | `/api/admin/media` (POST `multipart/form-data`: `file`, `alt`, `album_id` facoltativo per aggiungere la foto in fondo a un album; GET con `q`, `unused=1` e `kind`) |
 | GET, PUT, DELETE | `/api/admin/media/{id}` |
 | PUT | `/api/admin/albums/{id}/photos` (elenco completo delle foto in ordine con le didascalie, e copertina; le immagini non elencate escono dall'album ma restano nella media library) |
 | POST | `/api/admin/redirects/import` (corpo `text/csv` o JSON `{ csv }`) |
@@ -287,6 +301,8 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | GET | `/api/admin/contact-messages` (filtri `status` e `q`; senza `status` lo spam è escluso; `meta.new` = messaggi nuovi per il badge) |
 | GET, PUT, DELETE | `/api/admin/contact-messages/{id}` |
 | POST | `/api/admin/contact-messages/{id}/resend` (409 `no-recipient` o `mail-failed`) |
+| GET | `/api/admin/visits` (contatori, paesi, totale del sito, A20) |
+| POST | `/api/admin/visits/reset` (`{ subjects }` o `{ all: true }`) |
 | GET | `/api/admin/system/migrations` |
 | POST | `/api/admin/system/migrate` |
 
@@ -344,7 +360,7 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
   - nuovo id di sessione e nuovo token CSRF al login e al cambio password;
   - cookie con `Path` uguale alla cartella di installazione;
   - scadenza per inattività di 2 h e assoluta di 7 giorni.
-- **CSRF:** token per sessione, richiesto su ogni metodo non-GET delle API (header `X-CSRF-Token`). Il login richiede un token ottenuto da `GET /api/auth/csrf`. Unica eccezione `POST /api/setup` (§7).
+- **CSRF:** token per sessione, richiesto su ogni metodo non-GET delle API (header `X-CSRF-Token`). Il login richiede un token ottenuto da `GET /api/auth/csrf`. Eccezioni: `POST /api/setup` (§7) e `POST /api/visits` (P22), che non agisce per conto di un utente (così i visitatori anonimi non ricevono sessioni né cookie), accetta solo token firmati dal server e conta solo le richieste dallo stesso sito.
 - **Password:**
   - `password_hash()` con `PASSWORD_ARGON2ID` se disponibile, altrimenti `PASSWORD_BCRYPT`;
   - lunghezza minima 12;
@@ -357,9 +373,10 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
 - **HTML:**
   - HTMLPurifier su ogni campo `*_html` al salvataggio (se si cambiano gli elementi ammessi va incrementata `HTML.DefinitionRev`);
   - consentiti `<iframe>` solo con `src` https verso host in `content.iframe_hosts`;
+  - consentiti `<audio>` e `<video>` solo con file della media library o `src` https verso host in `content.media_hosts`; un host non ammesso dà 422 con un messaggio esplicito invece di sparire;
   - vietati `<script>`, `<object>`, `<embed>`, `on*` e `javascript:`.
 - **Header HTTP:**
-  - `Content-Security-Policy` (script solo dallo stesso dominio, `frame-src` da `content.iframe_hosts`, `img-src 'self' data:` + `content.image_hosts`). Anche HTMLPurifier rifiuta `<img>` esterne con host fuori allowlist;
+  - `Content-Security-Policy` (script solo dallo stesso dominio, `frame-src` da `content.iframe_hosts`, `img-src 'self' data:` + `content.image_hosts`, `media-src 'self'` + `content.media_hosts`). Anche HTMLPurifier rifiuta `<img>` esterne con host fuori allowlist;
   - `X-Content-Type-Options: nosniff`;
   - `Referrer-Policy: strict-origin-when-cross-origin`;
   - `X-Frame-Options: DENY` / `frame-ancestors 'none'`;
@@ -378,7 +395,7 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
 - **TTFB** della shell < 300 ms, al massimo 4 query per la risoluzione di un path (verificato da un test per gli articoli). Gli elenchi paginati (blog di categoria, tag, ricerca) aggiungono il conteggio e la pagina.
 - **Frontend:**
   - JS iniziale del sito pubblico < 150 KB gzip;
-  - admin in un chunk separato;
+  - admin in un chunk separato, così come il player audio/video (Video.js, P19) e i suoi pacchetti di lingua (si carica solo quello della pagina);
   - font self-hosted (Inter).
 - **Cache HTTP:**
   - asset con hash nel nome → `Cache-Control: public, max-age=31536000, immutable`;
@@ -419,6 +436,7 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
 - **Manutenzione senza cron**, eseguita al più una volta l'ora in coda a una richiesta (o con `bin/mycms maintenance:run`):
   - pulizia di sessioni, `login_attempts` e token scaduti;
   - eliminazione delle voci di `not_found_log` non viste da 90 giorni;
+  - eliminazione delle righe di `visit_log` dei giorni precedenti a ieri (P22);
   - eliminazione dei messaggi di contatto più vecchi di `contact.retention_months` (A16);
   - pulizia della cache.
 - `bin/mycms backup:db` produce un dump SQL dello schema (uso locale o via CI).
@@ -460,7 +478,7 @@ Comandi in [README.md](../README.md).
   - `mysql:8.0`;
   - `node:22` (Vite dev server con proxy `/api`, che aggiunge gli header `X-Forwarded-*`);
   - `mailpit`.
-- **Seed:** `bin/mycms seed:demo [--fresh]` crea categorie su 2 livelli, circa 30 articoli (con tabelle, immagini e iframe consentiti), tag, menu con tutti i tipi di voce, 3 album con 20 foto generate, blocchi e impostazioni (con le slide della home), e l'utente registrato `socio` (password nota, solo sviluppo).
+- **Seed:** `bin/mycms seed:demo [--fresh]` crea categorie su 2 livelli, circa 30 articoli (con tabelle, immagini e iframe consentiti), tag, menu con tutti i tipi di voce, 3 album con 20 foto generate, un file audio generato (usato nel testo e nella colonna destra di un articolo), blocchi (compreso il contatore visite) e impostazioni (con le slide della home), e l'utente registrato `socio` (password nota, solo sviluppo).
 - **Test backend:**
   - unit (dominio, sanitizer, generazione di slug e path);
   - integrazione su un DB MySQL reale ricreato dalle migrazioni (repository, API, permessi, CSRF, rate limit, upload), con validazione di ogni risposta contro `api/openapi.yaml`.
@@ -486,7 +504,7 @@ Comandi in [README.md](../README.md).
 
 1. La CI, su tag `v*` (`.github/workflows/release.yml`, script `tools/package/build.sh`), produce `mycms-<versione>.zip` e il suo `.sha256`, con la cartella `mycms-<versione>/`:
    - `public/`: `index.php`, `.htaccess`, `.user.ini`, `assets/` della build Vite, `index.html`, `favicon.svg`;
-   - `app/`: `src/`, `config/`, `migrations/`, `resources/`, `bin/`, `vendor/` installato con `--no-dev --optimize-autoloader --classmap-authoritative`, senza `composer.*`; `.htaccess` `Require all denied`;
+   - `app/`: `src/`, `config/`, `migrations/`, `resources/` (con il database dei paesi DB-IP Lite, scaricato dalla CI con `tools/geoip/download.sh`), `bin/`, `vendor/` installato con `--no-dev --optimize-autoloader --classmap-authoritative`, senza `composer.*`; `.htaccess` `Require all denied`;
    - `storage/`: vuoto, con `.htaccess` `Require all denied`;
    - `env.example`, `INSTALLAZIONE.md` (copia di `docs/03-installazione.md`), `VERSION`.
    Prima di pubblicarlo, la CI lo installa da zero con `tools/staging/prova-installazione.sh`: hosting simulato (Apache + PHP con i default dell'hosting e OPcache spento), layout alternativo in sottocartella, DB e utente nuovi, HTTPS terminato da un proxy, primo admin dal form `/setup`, primi contenuti con un upload, smoke test, log senza errori. Lo stesso job gira a ogni push (`ci.yml`). È l'unico test che copre il percorso "prima del setup", su DB vuoto.
@@ -511,5 +529,5 @@ Procedura passo passo in [03-installazione.md](03-installazione.md).
 - Commenti.
 - Multilingua.
 - Ruoli editor/autore, 2FA.
-- Statistiche di visita.
+- Statistiche di visita avanzate (andamento nel tempo, provenienza dei visitatori, pagine di uscita).
 - Moduli tematici su misura (es. diario di osservazioni, logbook radio).
