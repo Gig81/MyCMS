@@ -246,7 +246,7 @@ Convenzioni:
 |---|---|
 | S1 | Comando CLI `bin/mycms admin:create` (uso locale e in CI) |
 | S2 | **Setup web** `/setup`, attivo solo se non esiste alcun utente `admin` **e** se è definita la variabile `SETUP_TOKEN` in `.env` (almeno 16 caratteri). Chiede token, username, email e password. Dopo la creazione `/setup` risponde 404 per sempre, anche se il token resta nel file. Al primo deploy il DB è vuoto: verificato il token, il setup applica le migrazioni prima di creare l'admin. I tentativi con token errato hanno lo stesso rate limit del login. La pagina invia `POST /api/setup` senza token CSRF |
-| S3 | `bin/mycms migrate` e un endpoint protetto equivalente (`POST /api/admin/system/migrate`, solo admin) per applicare le migrazioni senza SSH |
+| S3 | `bin/mycms migrate` e un endpoint protetto equivalente (`POST /api/admin/system/migrate`, solo admin) per applicare le migrazioni senza SSH. Con migrazioni in sospeso (nuova versione caricata, schema non ancora aggiornato) il pannello si apre comunque e mostra un avviso con il link a Sistema; il resto del sito risponde 503 `migrations-pending` («Sito in aggiornamento», `Retry-After`), registrato nel log come avviso e non come errore |
 
 ## 7. API
 
@@ -403,7 +403,7 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
   - senza `mod_headers` la cache dei file statici si imposta con `mod_expires`, tramite `ExpiresByType`/`ExpiresDefault` negli `.htaccess` di `assets/` (1 anno) e `media/` (30 giorni); `immutable` non è ottenibile senza `mod_headers`;
   - API pubbliche → `ETag` debole + 304 su `If-None-Match`; `public, max-age=60` per gli ospiti, `private, max-age=60` con `Vary: Cookie` per gli utenti con sessione (`HttpCacheMiddleware`);
   - API admin → `no-store`.
-- **Cache applicativa** su file (`storage/cache`) per menu, categorie, impostazioni e blocchi, svuotata dopo ogni modifica admin ai contenuti (dopo il commit) e comunque dopo un giorno dalla manutenzione.
+- **Cache applicativa** su file (`storage/cache`) per menu, categorie, impostazioni e blocchi, svuotata dopo ogni modifica admin ai contenuti (dopo il commit), dopo l'applicazione delle migrazioni e comunque dopo un giorno dalla manutenzione. Ogni file porta un numero di formato (`ContentCache::FORMAT`, da incrementare quando cambia la forma di un valore in cache): i file scritti da un'altra versione vengono ignorati e ricalcolati, così un aggiornamento non legge mai la cache della versione precedente.
 - **Lighthouse** (mobile) ≥ 90 per Performance, Accessibilità, Best Practices e SEO su home, articolo e album. Va misurato con i file copiati in un container (il bind mount di Docker su Windows è lento) e dietro un proxy HTTPS; al rilascio dell'MVP: 100 in tutte le categorie.
 
 ### 9.3 SEO
@@ -497,7 +497,7 @@ Comandi in [README.md](../README.md).
   - test JS e tipi generati aggiornati;
   - build;
   - E2E sulla build;
-  - prova d'installazione da zero (§12);
+  - prova d'installazione da zero e prova di aggiornamento dall'ultima release (§12);
   - `composer audit` / `npm audit`.
 
 ## 12. Build e deploy
@@ -507,7 +507,7 @@ Comandi in [README.md](../README.md).
    - `app/`: `src/`, `config/`, `migrations/`, `resources/` (con il database dei paesi DB-IP Lite, scaricato dalla CI con `tools/geoip/download.sh`), `bin/`, `vendor/` installato con `--no-dev --optimize-autoloader --classmap-authoritative`, senza `composer.*`; `.htaccess` `Require all denied`;
    - `storage/`: vuoto, con `.htaccess` `Require all denied`;
    - `env.example`, `INSTALLAZIONE.md` (copia di `docs/03-installazione.md`), `VERSION`.
-   Prima di pubblicarlo, la CI lo installa da zero con `tools/staging/prova-installazione.sh`: hosting simulato (Apache + PHP con i default dell'hosting e OPcache spento), layout alternativo in sottocartella, DB e utente nuovi, HTTPS terminato da un proxy, primo admin dal form `/setup`, primi contenuti con un upload, smoke test, log senza errori. Lo stesso job gira a ogni push (`ci.yml`). È l'unico test che copre il percorso "prima del setup", su DB vuoto.
+   Prima di pubblicarlo, la CI lo installa da zero con `tools/staging/prova-installazione.sh`: hosting simulato (Apache + PHP con i default dell'hosting e OPcache spento), layout alternativo in sottocartella, DB e utente nuovi, HTTPS terminato da un proxy, primo admin dal form `/setup`, primi contenuti con un upload, smoke test, log senza errori. Lo stesso job gira a ogni push (`ci.yml`). È l'unico test che copre il percorso "prima del setup", su DB vuoto. Con `--da <zip precedente>` lo stesso script prova l'aggiornamento come da guida: installa l'ultima release pubblicata con i suoi contenuti (e la sua cache in `storage/`), carica sopra il nuovo pacchetto senza toccare `.env`, `media/` e `storage/`, verifica il 503 «in aggiornamento» e il pannello raggiungibile, applica le migrazioni da Sistema e ripete lo smoke test (in `ci.yml` e `release.yml`, dopo l'installazione da zero).
 2. **Layout sul server.** Sull'hosting attuale si usa il layout **alternativo**: la cartella superiore a `htdocs` non è scrivibile. Preferito, dove possibile:
    ```
    /home/<account>/<dominio>/mycms/        → app/ + storage/
@@ -516,7 +516,7 @@ Comandi in [README.md](../README.md).
    Alternativa se la cartella superiore non è scrivibile (caso attuale): tutto dentro la cartella di installazione (`htdocs/` o una sua sottocartella), con `app/` (che contiene `vendor/`), `storage/` e `.env` protetti da `.htaccess` (`Require all denied`); lo smoke test verifica il 403 su quei percorsi. `index.php` trova `app/` accanto a sé.
 3. **Upload via SFTP o FTPS.** Con `tools/deploy/deploy.sh` (lftp) oppure a mano. Lo script carica prima `app/` (sostituita per intero), poi i nuovi `assets/` accanto ai vecchi, poi `index.php`/`index.html`/`.htaccess`, e solo alla fine elimina gli `assets/` della versione precedente. `.env`, `media/` e il contenuto di `storage/` non vengono mai toccati.
    Finché il DB è vuoto (prima del setup) la shell serve `/setup` senza leggere il database e rimanda ogni altra pagina lì con un 302. Errori di configurazione con messaggi espliciti: database irraggiungibile o `DB_*` vuoti → 503 `database-unavailable` (pagina HTML o problem+json, dettagli di PDO solo nel log); `.env` con un errore di sintassi → 500 in testo semplice con riga e nome della variabile, mai il valore.
-4. Dopo l'upload: `POST /api/admin/system/migrate` (Pannello → Sistema), oppure la CLI in locale puntata al DB remoto, se raggiungibile.
+4. Dopo l'upload: `POST /api/admin/system/migrate` (Pannello → Sistema), oppure la CLI in locale puntata al DB remoto, se raggiungibile. Fino ad allora, se la versione ha migrazioni nuove, il sito risponde 503 «Sito in aggiornamento» e il pannello mostra l'avviso (S3); l'applicazione delle migrazioni svuota la cache dei contenuti.
 5. **Rollback:** si ricarica lo zip della versione precedente. Le migrazioni devono essere **solo additive** all'interno della stessa major.
 6. **Smoke test post-deploy** (`e2e/smoke`, `SMOKE_URL=<APP_URL> npm run smoke`, solo letture): home, articolo e album trovati con le API pubbliche, login del sito e del pannello, 404, header di sicurezza (HSTS in HTTPS, niente `X-Powered-By`), 403/404 su `app/`, `storage/`, `.env` e gli altri file non pubblici, sitemap, robots, redirect facoltativo (`SMOKE_REDIRECT_FROM`).
 

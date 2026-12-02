@@ -111,7 +111,9 @@ htdocs/cartella/cms/          ← cartella di installazione (URL pubblico)
    Lo script `tools/deploy/deploy.sh` fa tutto questo con `lftp` (vedi l'intestazione dello script).
 3. **Migrazioni.** Pannello → *Sistema* → **Applica le migrazioni** (oppure
    `POST <APP_URL>/api/admin/system/migrate`). Le migrazioni sono solo additive all'interno della
-   stessa versione principale.
+   stessa versione principale. Se la nuova versione ne porta, tra il caricamento e questo passo il sito
+   mostra «Sito in aggiornamento» (503) e il pannello un avviso con il link a *Sistema*: è normale, non
+   un guasto. La cache in `storage/cache` si svuota da sola quando le migrazioni vengono applicate.
 4. **Verifica** con lo smoke test (§7).
 
 **Rollback:** ricarica i file della versione precedente. Grazie alle migrazioni solo additive il
@@ -153,6 +155,8 @@ robots. Con `SMOKE_REDIRECT_FROM=/vecchio-indirizzo` verifica anche un redirect 
 | «Errore di sintassi nel file .env alla riga N» | Il valore di quella riga ha spazi o caratteri speciali senza virgolette (§4, passo 3) |
 | `SQLSTATE[HY000] [2002]` nel log | `DB_HOST=localhost` ma il database non è sul socket locale: usa l'host del pannello dell'hosting, oppure `127.0.0.1` |
 | `api/health` risponde `"database":"skipped"` | `.env` non trovato (nome sbagliato, es. `env` o `.env.txt`, o cartella diversa da quella di `app/`) oppure `DB_HOST`/`DB_NAME` vuoti |
+| «Sito in aggiornamento» (503) dopo aver caricato una nuova versione | Migrazioni non ancora applicate: Pannello → *Sistema* → **Applica le migrazioni** (§5, passo 3) |
+| Solo con la 1.2.0: «Errore interno» su sito e pannello dopo l'aggiornamento | Difetto corretto nella 1.2.1: carica la 1.2.1. Altrimenti applica le migrazioni con `POST api/admin/system/migrate` (da admin, con l'header `X-CSRF-Token`) e cancella i file di `storage/cache` |
 | Ogni pagina rimanda a `/setup` | Il database è ancora vuoto: completa il setup (§4, passo 5) |
 | `/setup` risponde 404 | `SETUP_TOKEN` vuoto o più corto di 16 caratteri, oppure esiste già un amministratore |
 | Errore «APP_KEY mancante o non valida» | `APP_KEY` vuota o non di 32 byte: rigenerala (solo alla prima installazione) |

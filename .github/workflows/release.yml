@@ -41,6 +41,14 @@ jobs:
           docker build -q -t mycms-php docker/php
           docker compose up -d --wait mysql mailpit
           bash tools/staging/prova-installazione.sh "build/mycms-${GITHUB_REF_NAME#v}.zip"
+      - name: Aggiornamento dalla release precedente
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Senza tag: l'ultima release pubblicata, cioè la precedente (questa non esiste ancora).
+          gh release download --repo "${GITHUB_REPOSITORY}" --pattern 'mycms-*.zip*' --dir build/precedente
+          bash tools/staging/prova-installazione.sh "build/mycms-${GITHUB_REF_NAME#v}.zip" \
+            --da "$(ls build/precedente/mycms-*.zip)"
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyCms\Infrastructure\Database;
 
 use MyCms\Config;
+use MyCms\Infrastructure\Cache\ContentCache;
 use Phinx\Config\Config as PhinxConfig;
 use Phinx\Migration\Manager;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -22,12 +23,22 @@ final readonly class Migrator
         private Database $db,
         private ConnectionFactory $connections,
         private Config $config,
+        private ContentCache $cache,
     ) {}
 
     /** true se almeno una migrazione è stata applicata (esiste la tabella di Phinx). */
     public function isInstalled(): bool
     {
         return $this->tableExists();
+    }
+
+    /**
+     * true se ci sono migrazioni da applicare: il codice è più nuovo dello schema del database
+     * (zip di una nuova versione caricato, migrazioni non ancora lanciate dal pannello).
+     */
+    public function hasPending(): bool
+    {
+        return array_any($this->status(), static fn(array $m): bool => !$m['applied']);
     }
 
     /**
@@ -62,6 +73,8 @@ final readonly class Migrator
         $output = new BufferedOutput();
         $manager = new Manager($this->phinxConfig(), new ArrayInput([]), $output);
         $manager->migrate('app');
+        // I dati in cache possono avere la forma del vecchio schema: si ricalcolano dal database.
+        $this->cache->clear();
 
         return $pending;
     }

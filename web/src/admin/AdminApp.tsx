@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type SubmitEvent } from 'react';
-import { BrowserRouter, NavLink, Navigate, Route, Routes } from 'react-router';
+import { BrowserRouter, Link, NavLink, Navigate, Route, Routes } from 'react-router';
 import { ApiError, getJson, resetCsrfToken, sendJson, type Schemas } from '../shared/api';
 import { basePath } from '../shared/basePath';
 import { cx } from '../shared/cx';
@@ -23,7 +23,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { SetupPage } from './pages/SetupPage';
 import { TagsPage } from './pages/TagsPage';
 import { UsersPage } from './pages/UsersPage';
-import { Button, Notice, errorMessage } from './ui';
+import { Button, Notice, errorMessage, useApi } from './ui';
 
 type CurrentUser = Schemas['CurrentUser'];
 
@@ -172,6 +172,27 @@ const NAV: { to: string; label: string }[] = [
 
 const trackTopbarHeight = trackHeight('--admin-topbar-height');
 
+/**
+ * Dopo il caricamento di una nuova versione, finché le migrazioni non sono applicate il sito
+ * risponde 503: lo si dice subito, con il link alla pagina da cui applicarle (S3).
+ * Stessa chiave della pagina Sistema, che la invalida dopo l'applicazione.
+ */
+function PendingMigrationsNotice() {
+  const status = useApi<{ migrations: Schemas['Migration'][] }>(
+    ['migrations'],
+    '/api/admin/system/migrations',
+  );
+  const pending = status.data?.migrations.filter((m) => !m.applied).length ?? 0;
+  if (pending === 0) return null;
+  return (
+    <Notice kind="error">
+      Il database va aggiornato ({pending === 1 ? '1 migrazione' : `${String(pending)} migrazioni`}{' '}
+      da applicare): finché non lo fai il sito risponde «Sito in aggiornamento».{' '}
+      <Link to="/admin/sistema">Vai a Sistema → Applica le migrazioni</Link>
+    </Notice>
+  );
+}
+
 function AdminShell({ user }: { user: CurrentUser }) {
   const client = useQueryClient();
   const messages = useQuery({
@@ -221,6 +242,7 @@ function AdminShell({ user }: { user: CurrentUser }) {
           </Button>
         </div>
         <main>
+          <PendingMigrationsNotice />
           <Routes>
             <Route path="/admin" element={<DashboardPage />} />
             <Route path="/admin/articoli" element={<ArticlesPage />} />

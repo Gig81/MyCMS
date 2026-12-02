@@ -9,9 +9,14 @@
 #   - primo amministratore creato dal form /setup nel browser, poi SETUP_TOKEN svuotato;
 #   - login, migrazioni, primi contenuti con un upload, smoke test (e2e/smoke) in HTTPS.
 #
+# Con --da <zip-precedente> prova invece l'aggiornamento (Guida §5): installa la versione precedente
+# con i suoi contenuti (e la sua cache in storage/), carica sopra la nuova senza toccare .env, media/ e
+# storage/, verifica che nel frattempo il sito risponda 503 "in aggiornamento" e il pannello si apra,
+# applica le migrazioni dal pannello e ripete lo smoke test.
+#
 # Uso (dalla radice del repository, con `docker compose up` attivo per mysql e mailpit):
 #   tools/package/build.sh 1.0.0           # oppure un pacchetto scaricato dalle release
-#   tools/staging/prova-installazione.sh [build/mycms-1.0.0.zip]
+#   tools/staging/prova-installazione.sh [build/mycms-1.0.0.zip] [--da mycms-0.9.0.zip]
 # I container restano attivi per un controllo a mano (https://localhost:8443/cartella/cms);
 # si rimuovono con: tools/staging/prova-installazione.sh --pulisci
 set -euo pipefail
@@ -42,8 +47,22 @@ if [[ "${1:-}" == "--pulisci" ]]; then
   exit 0
 fi
 
-ZIP="${1:-$(ls -t "${ROOT}"/build/mycms-*.zip 2>/dev/null | head -n 1)}"
+ZIP=""
+PREV=""
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --da) PREV="${2:-}"; shift 2 ;;
+    *) ZIP="$1"; shift ;;
+  esac
+done
+ZIP="${ZIP:-$(ls -t "${ROOT}"/build/mycms-*.zip 2>/dev/null | head -n 1)}"
 [[ -f "${ZIP}" ]] || { echo "Pacchetto non trovato: esegui prima tools/package/build.sh" >&2; exit 1; }
+if [[ -n "${PREV}" && ! -f "${PREV}" ]]; then
+  echo "Pacchetto precedente non trovato: ${PREV}" >&2
+  exit 1
+fi
+# Prima installazione: il pacchetto da provare, oppure quello precedente se si prova l'aggiornamento.
+FIRST="${PREV:-${ZIP}}"
 # Rete del progetto docker compose (quella di mysql e mailpit), qualunque sia il nome della cartella.
 MYSQL_ID="$("${COMPOSE[@]}" ps -q mysql)"
 [[ -n "${MYSQL_ID}" ]] || { echo "MySQL non è attivo: esegui prima docker compose up -d mysql mailpit" >&2; exit 1; }
@@ -57,10 +76,12 @@ APP_KEY="base64:$(openssl rand -base64 32)"
 WORK="$(nativo "$(mktemp -d)")"
 trap 'rm -rf "${WORK}"' EXIT
 
-titolo "Pacchetto $(basename "${ZIP}")"
-if [[ -f "${ZIP}.sha256" ]]; then
-  ( cd "$(dirname "${ZIP}")" && sha256sum -c "$(basename "${ZIP}").sha256" )
-fi
+for pacchetto in ${PREV:+"${PREV}"} "${ZIP}"; do
+  titolo "Pacchetto $(basename "${pacchetto}")"
+  if [[ -f "${pacchetto}.sha256" ]]; then
+    ( cd "$(dirname "${pacchetto}")" && sha256sum -c "$(basename "${pacchetto}").sha256" )
+  fi
+done
 pulisci
 
 titolo "Guida §4.1: database vuoto e utente con privilegi su un solo schema"
@@ -93,10 +114,12 @@ printf 'opcache.enable=0\n' > "${WORK}/zz-hosting.ini"
 docker create -q --name "${APP}" --network "${NET}" mycms-php >/dev/null
 docker cp -q "${WORK}/vhost.conf" "${APP}:/etc/apache2/sites-available/000-default.conf"
 docker cp -q "${WORK}/zz-hosting.ini" "${APP}:/usr/local/etc/php/conf.d/zz-hosting.ini"
-docker cp -q "${ZIP}" "${APP}:/tmp/pacchetto.zip"
+docker cp -q "${FIRST}" "${APP}:/tmp/pacchetto.zip"
+[[ -z "${PREV}" ]] || docker cp -q "${ZIP}" "${APP}:/tmp/nuovo.zip"
 docker start "${APP}" >/dev/null
 
 titolo "Guida §4.2: contenuto di public/ più app/ e storage/ nella cartella di installazione (layout A)"
+[[ -z "${PREV}" ]] || echo "  versione precedente: $(basename "${PREV}")"
 docker exec "${APP}" sh -ec "
   unzip -q /tmp/pacchetto.zip -d /tmp/pacchetto
   src=\$(ls -d /tmp/pacchetto/mycms-*)
@@ -161,6 +184,21 @@ echo "  ok"
 titolo "Guida §4.7–4.8: verifica e primi contenuti"
 docker exec "${PW}" node primo-avvio.mjs contenuti
 
+if [[ -n "${PREV}" ]]; then
+  titolo "Guida §5.2: nuova versione caricata sopra la precedente (.env, media/ e storage/ intatti)"
+  docker exec "${APP}" sh -ec "
+    unzip -q /tmp/nuovo.zip -d /tmp/nuovo
+    src=\$(ls -d /tmp/nuovo/mycms-*)
+    rm -rf ${INSTALL}/assets ${INSTALL}/app/vendor
+    cp -a \"\$src\"/public/. ${INSTALL}/
+    cp -a \"\$src\"/app ${INSTALL}/
+    chown -R www-data:www-data ${INSTALL}
+    echo \"  cache della versione precedente: \$(ls ${INSTALL}/storage/cache | tr '\n' ' ')\""
+
+  titolo "Guida §5.3: migrazioni dal pannello (nel frattempo il sito è «in aggiornamento»)"
+  docker exec "${PW}" node primo-avvio.mjs aggiornamento
+fi
+
 titolo "Guida §7: smoke test"
 docker exec "${PW}" npm run smoke --silent
 
@@ -171,7 +209,7 @@ if docker exec "${APP}" sh -c "cat ${INSTALL}/storage/logs/*.log 2>/dev/null" | 
 fi
 echo "  nessun errore in storage/logs"
 
-titolo "Installazione da zero riuscita"
+titolo "$([[ -n "${PREV}" ]] && echo "Aggiornamento da $(basename "${PREV}") riuscito" || echo "Installazione da zero riuscita")"
 echo "  ${URL}  (dall'host: https://localhost:8443/cartella/cms/admin)"
 echo "  amministratore: staging-admin / ${ADMIN_PASSWORD}"
 echo "  rimozione: tools/staging/prova-installazione.sh --pulisci"

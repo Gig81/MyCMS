@@ -13,9 +13,19 @@ use MyCms\Config;
  *
  * I valori sono salvati in JSON: solo array e scalari. Scrittura atomica (file temporaneo + rename),
  * così una richiesta concorrente legge il file vecchio o quello nuovo, mai uno a metà.
+ *
+ * Ogni file porta il numero di FORMAT: un file scritto da un'altra versione del codice (per esempio
+ * quella precedente, rimasta in storage/cache dopo un aggiornamento) viene ignorato e ricalcolato.
  */
 final class ContentCache
 {
+    /**
+     * Da incrementare quando cambia la forma di un valore in cache (righe di menu, categorie,
+     * impostazioni, blocchi...). 1.2.0 ha cambiato i blocchi senza un formato: i file di 1.1.x non ne
+     * hanno, quindi vengono scartati.
+     */
+    public const FORMAT = 2;
+
     /** @var array<string, mixed> copia in memoria per la durata della richiesta */
     private array $memory = [];
     private int $generation = 0;
@@ -37,7 +47,7 @@ final class ContentCache
         $raw = is_file($file) ? @file_get_contents($file) : false;
         if (\is_string($raw)) {
             $decoded = json_decode($raw, true);
-            if (\is_array($decoded) && \array_key_exists('v', $decoded)) {
+            if (\is_array($decoded) && ($decoded['f'] ?? null) === self::FORMAT && \array_key_exists('v', $decoded)) {
                 /** @var T */
                 return $this->memory[$key] = $decoded['v'];
             }
@@ -45,7 +55,7 @@ final class ContentCache
 
         $value = $compute();
         $this->memory[$key] = $value;
-        $this->write($file, json_encode(['v' => $value], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $this->write($file, json_encode(['f' => self::FORMAT, 'v' => $value], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
         return $value;
     }

@@ -7,7 +7,9 @@ namespace MyCms\Http\Error;
 use MyCms\Application\Exception\ApiException;
 use MyCms\Http\BasePath;
 use MyCms\Infrastructure\Database\DatabaseUnavailableException;
+use MyCms\Infrastructure\Database\Migrator;
 use MyCms\Infrastructure\Logging\RequestContext;
+use PDOException;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -44,6 +46,7 @@ final readonly class ProblemErrorHandler implements ErrorHandlerInterface
         private LoggerInterface $logger,
         private RequestContext $context,
         private BasePath $basePath,
+        private Migrator $migrator,
     ) {}
 
     public function __invoke(
@@ -81,6 +84,19 @@ final readonly class ProblemErrorHandler implements ErrorHandlerInterface
                 'trace_id' => $this->context->traceId,
             ];
             $headers['Retry-After'] = '60';
+        } elseif ($exception instanceof PDOException && $this->migrationsPending()) {
+            // Zip di una nuova versione caricato, migrazioni non ancora applicate: il codice cerca
+            // tabelle o colonne che non esistono ancora. Non è un guasto, è un aggiornamento a metà.
+            $status = 503;
+            $problem = [
+                'type' => 'urn:mycms:problem:migrations-pending',
+                'title' => 'Sito in aggiornamento',
+                'status' => 503,
+                'detail' => 'Il sito è in aggiornamento: riprova tra qualche minuto. '
+                    . "Per l'amministratore: apri il pannello (/admin) → Sistema → «Applica le migrazioni».",
+                'trace_id' => $this->context->traceId,
+            ];
+            $headers['Retry-After'] = '300';
         } else {
             $status = 500;
             $problem = [
@@ -96,7 +112,9 @@ final readonly class ProblemErrorHandler implements ErrorHandlerInterface
         }
 
         if ($status >= 500) {
-            $this->logger->error($exception->getMessage(), [
+            // Le migrazioni in sospeso sono uno stato atteso durante un aggiornamento: avviso, non errore.
+            $level = ($problem['type'] ?? '') === 'urn:mycms:problem:migrations-pending' ? 'warning' : 'error';
+            $this->logger->log($level, $exception->getMessage(), [
                 'exception' => $exception,
                 'method' => $request->getMethod(),
                 'path' => $request->getUri()->getPath(),
@@ -124,5 +142,15 @@ final readonly class ProblemErrorHandler implements ErrorHandlerInterface
         $response->getBody()->write(json_encode($problem, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
 
         return $response->withHeader('Content-Type', 'application/problem+json');
+    }
+
+    /** Solo dopo un errore SQL: se anche questa verifica fallisce resta il 500 generico. */
+    private function migrationsPending(): bool
+    {
+        try {
+            return $this->migrator->isInstalled() && $this->migrator->hasPending();
+        } catch (Throwable) {
+            return false;
+        }
     }
 }

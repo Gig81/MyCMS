@@ -69,15 +69,20 @@ final readonly class ShellAction
         try {
             $site = $this->site->payload($user);
         } catch (PDOException $e) {
-            if ($this->migrator->isInstalled()) {
-                throw $e;
+            if (!$this->migrator->isInstalled()) {
+                return $this->notInstalled($request, $response, $path);
+            }
+            // Aggiornamento a metà (nuovo zip, migrazioni da applicare): il pannello deve aprirsi lo
+            // stesso, perché è da lì che si applicano. Il resto del sito risponde 503 (ProblemErrorHandler).
+            if ($this->isAdminPath($path) && $this->migrator->hasPending()) {
+                return $this->adminWithPendingMigrations($path, $response, $user);
             }
 
-            return $this->notInstalled($request, $response, $path);
+            throw $e;
         }
         $siteName = (string) ($site['settings']['title'] ?? 'MyCms');
 
-        if ($path === '/admin' || str_starts_with($path, '/admin/') || $path === '/setup') {
+        if ($this->isAdminPath($path) || $path === '/setup') {
             $title = $path === '/setup' ? 'Configurazione iniziale' : 'Amministrazione';
 
             return $this->shell($response, 200, $path, $site, ['type' => 'app', 'app' => $path === '/setup' ? 'setup' : 'admin'], [
@@ -138,6 +143,31 @@ final readonly class ShellAction
         ], (new NoscriptContent($this->basePath->value))->render($site, $resolution->type, $resolution->data, $meta['title'] !== '' ? $meta['title'] : $siteName), $user);
     }
 
+    private function isAdminPath(string $path): bool
+    {
+        return $path === '/admin' || str_starts_with($path, '/admin/');
+    }
+
+    /** Dati minimi del sito per la shell quando il database non si può leggere (prima installazione, aggiornamento). */
+    private const MINIMAL_SITE = [
+        'settings' => [
+            'title' => 'MyCms', 'tagline' => '', 'footer_html' => '', 'default_description' => '',
+            'home_slides' => [], 'social_links' => [],
+        ],
+        'menu' => [],
+        'blocks' => [],
+        'user' => null,
+    ];
+
+    /** Pannello con migrazioni in sospeso: shell senza menu e blocchi, che usano lo schema nuovo. */
+    private function adminWithPendingMigrations(string $path, ResponseInterface $response, ?User $user): ResponseInterface
+    {
+        return $this->shell($response, 200, $path, self::MINIMAL_SITE, ['type' => 'app', 'app' => 'admin'], [
+            'title' => 'Amministrazione · MyCms', 'description' => '', 'canonical' => null, 'robots' => 'noindex',
+            'image' => null, 'type' => 'website', 'siteName' => 'MyCms',
+        ], '', $user, false);
+    }
+
     /** Prima installazione: niente tabelle, quindi niente impostazioni, menu o sessioni da leggere. */
     private function notInstalled(ServerRequestInterface $request, ResponseInterface $response, string $path): ResponseInterface
     {
@@ -146,17 +176,8 @@ final readonly class ShellAction
                 ->withHeader('Location', $this->basePath->value . '/setup')
                 ->withHeader('Cache-Control', 'no-store');
         }
-        $site = [
-            'settings' => [
-                'title' => 'MyCms', 'tagline' => '', 'footer_html' => '', 'default_description' => '',
-                'home_slides' => [], 'social_links' => [],
-            ],
-            'menu' => [],
-            'blocks' => [],
-            'user' => null,
-        ];
 
-        return $this->shell($response, 200, $path, $site, ['type' => 'app', 'app' => 'setup'], [
+        return $this->shell($response, 200, $path, self::MINIMAL_SITE, ['type' => 'app', 'app' => 'setup'], [
             'title' => 'Configurazione iniziale · MyCms', 'description' => '', 'canonical' => null, 'robots' => 'noindex',
             'image' => null, 'type' => 'website', 'siteName' => 'MyCms',
         ], '', null, false);

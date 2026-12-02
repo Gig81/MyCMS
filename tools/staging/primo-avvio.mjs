@@ -2,6 +2,8 @@
 // Gira nel container Playwright, dalla cartella e2e/ (per trovare @playwright/test).
 //   node primo-avvio.mjs setup      → compila /setup come farebbe una persona (§4 passo 5 della guida)
 //   node primo-avvio.mjs contenuti  → /setup chiuso, login, migrazioni, primi contenuti con un upload
+//   node primo-avvio.mjs aggiornamento → dopo il caricamento della nuova versione: sito «in aggiornamento»,
+//                                        pannello raggiungibile, migrazioni applicate da Sistema
 // Variabili: STAGING_URL, SETUP_TOKEN, ADMIN_PASSWORD.
 import { chromium, expect } from '@playwright/test';
 
@@ -113,6 +115,48 @@ try {
     await expect(page.getByRole('heading', { level: 1, name: 'Primo articolo dello staging' })).toBeVisible();
     log(`articolo pubblicato raggiungibile: ${articles.data[0].url}`);
 
+    expect(errors, 'errori nella console del browser').toEqual([]);
+  } else if (step === 'aggiornamento') {
+    const pending = await page.request.get('./');
+    if (pending.status() === 503) {
+      expect(await pending.text()).toContain('Sito in aggiornamento');
+      expect((await page.request.get('api/site')).status()).toBe(503);
+      log('migrazioni in sospeso: il sito risponde 503 «Sito in aggiornamento», non 500');
+    } else {
+      // Una versione senza migrazioni nuove: il sito resta in linea anche durante l'aggiornamento.
+      expect(pending.status()).toBe(200);
+      log('nessuna migrazione nuova: il sito resta in linea');
+    }
+
+    await page.goto('admin');
+    const login = page.getByRole('form', { name: "Accesso all'amministrazione" });
+    await login.getByLabel('Username o email').fill(admin.username);
+    await login.getByLabel('Password').fill(admin.password);
+    await login.getByRole('button', { name: 'Accedi' }).click();
+    await expect(page.getByRole('navigation', { name: 'Amministrazione' })).toBeVisible();
+    log('login nel pannello della nuova versione');
+
+    if (pending.status() === 503) {
+      const notice = page.getByText('Il database va aggiornato');
+      await expect(notice).toBeVisible();
+      await page.getByRole('link', { name: 'Vai a Sistema → Applica le migrazioni' }).click();
+      await page.getByRole('button', { name: 'Applica le migrazioni' }).click();
+      await expect(page.getByText(/^Migrazioni applicate: /)).toBeVisible({ timeout: 60_000 });
+      await expect(notice).toBeHidden();
+      log('avviso nel pannello, migrazioni applicate da Sistema');
+    }
+    const migrations = await (await page.request.get('api/admin/system/migrations')).json();
+    expect(migrations.migrations.every((m) => m.applied)).toBe(true);
+    log(`migrazioni: ${migrations.migrations.length} applicate`);
+
+    // Errori di console della fase "in aggiornamento" (dashboard sullo schema vecchio): attesi.
+    errors.length = 0;
+    await page.goto('./');
+    expect((await page.request.get('./')).status()).toBe(200);
+    const articles = await (await page.request.get('api/articles?per_page=1')).json();
+    await page.goto(articles.data[0].url.replace(/^\//, ''));
+    await expect(page.getByRole('heading', { level: 1, name: 'Primo articolo dello staging' })).toBeVisible();
+    log('contenuti della versione precedente raggiungibili con la nuova');
     expect(errors, 'errori nella console del browser').toEqual([]);
   } else {
     throw new Error(`Passo sconosciuto: ${step}`);
