@@ -296,6 +296,8 @@ abstract class IntegrationTestCase extends TestCase
             'TRUSTED_PROXIES' => '127.0.0.0/8',
             'SESSION_NAME' => 'mycms_sid',
             'SETUP_TOKEN' => '',
+            // Come in CI, dove non c'è un .env: i test che la usano la impostano con withConfig().
+            'APP_KEY' => '',
             'STORAGE_PATH' => sys_get_temp_dir() . '/mycms-test-storage',
             'MEDIA_PATH' => sys_get_temp_dir() . '/mycms-test-media',
         ]);

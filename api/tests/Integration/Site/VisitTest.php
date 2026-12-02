@@ -21,6 +21,9 @@ final class VisitTest extends ContentTestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Il token della visita è firmato con APP_KEY: in CI non c'è un .env, va impostata qui
+        // (prima del container, che withConfig() ricrea).
+        $this->withConfig(['APP_KEY' => 'base64:' . base64_encode(str_repeat('k', 32))]);
         $container = $this->container();
         self::assertInstanceOf(\DI\Container::class, $container);
         $container->set(CountryLookup::class, new class implements CountryLookup {
