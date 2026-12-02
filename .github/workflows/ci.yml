@@ -72,7 +72,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: web-build
           path: |
@@ -123,7 +123,7 @@ jobs:
         env:
           E2E_BASE_URL: http://localhost:8080
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: e2e/playwright-report/
@@ -159,7 +159,7 @@ jobs:
         run: |
           gh release download --repo "${GITHUB_REPOSITORY}" --pattern 'mycms-*.zip*' --dir build/precedente
           bash tools/staging/prova-installazione.sh "$(ls build/mycms-*.zip)" --da "$(ls build/precedente/mycms-*.zip)"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pacchetto
           path: build/mycms-*.zip*
