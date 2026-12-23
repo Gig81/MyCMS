@@ -48,10 +48,13 @@ final class PasswordHasher
     /**
      * Verifica a vuoto con lo stesso costo di una vera: un utente inesistente non risponde più in
      * fretta di uno esistente (niente enumerazione degli utenti per tempi di risposta).
+     * Il risultato è sempre false in pratica (l'hash è di una stringa casuale): si restituisce solo
+     * perché la chiamata non risulti priva di effetto.
      */
-    public function verifyDummy(string $password): void
+    public function verifyDummy(string $password): bool
     {
         $this->dummyHash ??= $this->hash(bin2hex(random_bytes(16)));
-        password_verify($password, $this->dummyHash);
+
+        return password_verify($password, $this->dummyHash);
     }
 }

@@ -263,9 +263,12 @@ final readonly class PathResolver
     private function categoryContent(int $categoryId, ?MenuItem $item, int $page, bool $authenticated): Resolution
     {
         $category = $this->index->category($categoryId);
-        $denial = $category === null ? 'not-found' : $this->index->categoryDenial($categoryId, $authenticated);
-        if ($category === null || $denial !== null) {
-            return Resolution::denied($denial ?? 'not-found');
+        if ($category === null) {
+            return Resolution::denied('not-found');
+        }
+        $denial = $this->index->categoryDenial($categoryId, $authenticated);
+        if ($denial !== null) {
+            return Resolution::denied($denial);
         }
         $view = $item?->type === MenuItemType::CategoryList ? 'list' : 'blog';
         [$articles, $total] = $this->articles->list($this->index->visibleSubtree($categoryId, $authenticated), $authenticated, $page, self::PER_PAGE);
