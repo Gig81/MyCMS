@@ -180,12 +180,12 @@ Convenzioni:
 
 | ID | Requisito |
 |---|---|
-| P1 | Layout responsive: header (titolo, tagline, menu principale, campo di ricerca), contenuto, sidebar (blocchi `sidebar`), footer (blocchi `footer` + menu). Il contenuto non è mai più largo dello schermo: gli elementi larghi (tabelle, codice) scorrono orizzontalmente al loro interno. Da 56rem di larghezza in su header e footer restano sempre visibili (fissi in alto e in basso) e scorre solo la finestra, con un'unica barra: contenuto e sidebar si muovono insieme |
-| P2 | Menu principale fino a 3 livelli: a tendina su desktop, drawer su mobile. Mostra solo le voci pubblicate e accessibili all'utente corrente |
-| P3 | **Home**: slideshow da `home.slides` (autoplay disattivabile, controlli accessibili) + contenuto dell'articolo collegato alla voce `home` |
+| P1 | Layout responsive: header (titolo, tagline, menu principale, campo di ricerca), contenuto, sidebar (blocchi `sidebar`), footer (blocchi `footer` + menu). Il contenuto non è mai più largo dello schermo: gli elementi larghi (tabelle, codice) scorrono orizzontalmente al loro interno. Da 56rem di larghezza in su l'header resta visibile in alto e, scorrendo, si compatta (meno spazio, senza tagline; torna normale in cima alla pagina); il footer sta in fondo alla pagina. Scorre solo la finestra, con un'unica barra: contenuto e sidebar si muovono insieme. I profili social hanno un'icona SVG inclusa nel codice accanto all'etichetta. Nel footer il visitatore può scegliere il tema (Automatico, Chiaro, Scuro), ricordato nel browser e applicato prima del primo disegno |
+| P2 | Menu principale fino a 3 livelli: a tendina su desktop, drawer su mobile. Le tendine si chiudono con ESC, con un clic o tocco fuori e quando il focus esce. Mostra solo le voci pubblicate e accessibili all'utente corrente |
+| P3 | **Home**: slideshow da `home.slides` (autoplay disattivabile, controlli accessibili; il riquadro prende il rapporto d'aspetto della prima immagine, con un'altezza minima e massima; nel DOM ci sono solo le immagini della slide corrente, della successiva e di quella appena lasciata, la prima con priorità alta) + contenuto dell'articolo collegato alla voce `home`, usato come pagina (`as_page`, P6) |
 | P4 | **Blog di categoria**: articoli pubblicati della categoria e delle sottocategorie, paginati (`?page=`), con introduzione e "Leggi tutto" se `body_html` non è vuoto. In evidenza in cima, poi per `published_at` decrescente |
 | P5 | **Elenco di categoria**: tabella paginata con titolo, data e visite |
-| P6 | **Articolo**: titolo, data, categoria (link), tag (link), `intro_html` + `body_html`. Le visite si contano come in P22 |
+| P6 | **Articolo**: titolo, data, categoria (link), tag (link), `intro_html` + `body_html`. Le visite si contano come in P22. Un articolo raggiunto da una voce di menu `article` (o mostrato in home) è usato come pagina: la risoluzione lo segnala con `as_page: true` e il sito non ne mostra data, categoria e tag |
 | P7 | **Pagina tag**: articoli con quel tag, paginati |
 | P8 | **Indice album**: griglia di copertine con titolo e data |
 | P9 | **Album**: griglia di miniature (immagini responsive con `srcset` e lazy-loading). Lightbox con frecce, tastiera, swipe, didascalia, contatore e chiusura con ESC |
@@ -210,8 +210,8 @@ Convenzioni:
 | A1 | Login con rate limit, logout, cambio password, reset via email. Se `must_change_password` è attivo, il cambio password è obbligatorio al login |
 | A2 | Dashboard: ultimi articoli modificati, ultimi 404 registrati, scorciatoie |
 | A3 | **Articoli**: elenco con filtri (categoria, stato, testo, tag) e ordinamento. Azioni: crea, modifica, duplica, cestina, ripristina, elimina definitivamente |
-| A4 | **Editor**: TipTap con paragrafi, H2–H4, grassetto/corsivo, liste, citazione, tabelle, link, immagine dalla media library (con allineamento e didascalia), iframe (solo host in allowlist), separatore "Leggi tutto" (divide `intro_html` e `body_html`). Include una **modalità sorgente HTML** e un'anteprima. L'editor non inietta CSS inline (CSP); il separatore esiste solo nell'editor. Da 56rem di larghezza in su la sidebar del pannello e la barra in alto restano fisse e la toolbar dell'editor si ferma sotto la barra, così resta usabile anche con testi lunghi |
-| A5 | Campi dell'articolo: titolo, slug (generato e modificabile, con controllo di unicità), categoria, tag (autocomplete con creazione al volo), stato, in evidenza, accesso, data di pubblicazione, meta description. Da 56rem in su i pulsanti del form (Salva, Vedi sul sito) restano fissi in fondo alla finestra |
+| A4 | **Editor**: TipTap con paragrafi, H2–H4, grassetto/corsivo, liste, citazione, tabelle, link, immagine dalla media library (con allineamento e didascalia), iframe (solo host in allowlist), separatore "Leggi tutto" (divide `intro_html` e `body_html`). Include una **modalità sorgente HTML** e un'anteprima. L'editor non inietta CSS inline (CSP); il separatore esiste solo nell'editor. L'editor segnala, senza bloccare il salvataggio, le immagini senza testo alternativo e permette di aggiungerlo; dalla media library arriva già l'alt del media. Da 56rem di larghezza in su la sidebar del pannello e la barra in alto restano fisse e la toolbar dell'editor si ferma sotto la barra, così resta usabile anche con testi lunghi |
+| A5 | Campi dell'articolo: titolo, slug (generato e modificabile, con controllo di unicità), categoria, tag (autocomplete con creazione al volo), stato, in evidenza, accesso, data di pubblicazione, meta description. L'articolo non salvato viene conservato come bozza locale nel browser, con proposta di ripristino alla riapertura. Da 56rem in su i pulsanti del form (Salva, Vedi sul sito) restano fissi in fondo alla finestra |
 | A6 | **Categorie**: albero con creazione, modifica, riordino e spostamento. Il `path` viene ricalcolato insieme a quello dei discendenti. L'eliminazione è bloccata se la categoria contiene articoli |
 | A7 | **Tag**: CRUD e unione di due tag |
 | A8 | **Menu**: albero con drag & drop. Il tipo di voce determina il selettore di destinazione (articolo, categoria, album, tag, URL). `path` generato da slug e genitori, modificabile |
@@ -228,6 +228,8 @@ Convenzioni:
 | A16 | **Messaggi di contatto**: elenco con filtri per stato, dettaglio, segna come letto/archiviato/spam, eliminazione, reinvio dell'email se `mail_sent=0`, badge dei nuovi messaggi nella dashboard. I messaggi più vecchi di `contact.retention_months` vengono eliminati dalla manutenzione automatica (§9.5) |
 | A17 | **Profili social e contatti** nelle Impostazioni: editor ordinabile di `social.links`, email destinataria, testi introduttivo e privacy |
 
+**Modifiche non salvate e tastiera:** i form di articolo, categoria, voce di menu, blocco, album e impostazioni avvisano prima di perdere modifiche (chiusura della scheda, navigazione nel pannello, uscita, chiusura della finestra modale) e si salvano con Ctrl+S / Cmd+S. Le finestre modali sono `<dialog>` aperte con `showModal()`: il focus resta al loro interno e alla chiusura torna all'elemento che le ha aperte.
+
 ### 6.3 Gestione delle immagini
 
 | ID | Requisito |
@@ -235,9 +237,9 @@ Convenzioni:
 | M1 | Formati accettati: JPEG, PNG, GIF, WebP. Il tipo è verificato con `fileinfo` (MIME reale) e l'estensione deve essere coerente. Al massimo 15 MB e 2560 × 2560 pixel (lato massimo 4096): oltre, 422 con l'invito a ridimensionare |
 | M2 | Il client ridimensiona prima dell'upload a **lato lungo ≤ 2560 px** (canvas). Upload **un file per richiesta**, con una coda di massimo 2 upload in parallelo |
 | M3 | Il server **ricodifica** sempre l'immagine con GD: rimuove i metadati, compresi gli EXIF GPS, e applica l'orientamento EXIF prima di eliminarlo |
-| M4 | Varianti generate: `thumb` 400 px, `medium` 1024 px, `large` 2048 px sul lato lungo, ognuna in formato originale + **WebP**, più l'originale ricodificato. Nessun ingrandimento: `medium` e `large` esistono solo se l'immagine è più grande (`thumb` sempre). Di una GIF animata resta il primo fotogramma. Prima di caricare l'immagine la memoria necessaria viene stimata: se non basta, 422 `insufficient-memory` (gestito, il client lo mostra). Picco misurato: circa 70 MB per una foto 2560 × 2560 |
+| M4 | Varianti generate: `thumb` 400 px, `medium` 1024 px, `large` 2048 px sul lato lungo, ognuna in formato originale + **WebP**, più l'originale ricodificato. Nessun ingrandimento: `medium` e `large` esistono solo se il lato lungo supera 1024 px (`thumb` sempre), e `large` è larga al più quanto l'originale. Per le immagini caricate con regole precedenti, `POST /api/admin/system/media-variants` completa le varianti mancanti a lotti (una immagine alla volta, pochi secondi per richiesta, da ripetere finché `remaining` è 0). Di una GIF animata resta il primo fotogramma. Prima di caricare l'immagine la memoria necessaria viene stimata: se non basta, 422 `insufficient-memory` (gestito, il client lo mostra). Picco misurato: circa 70 MB per una foto 2560 × 2560 |
 | M5 | Percorso: `media/YYYY/MM/<uuid>/<variante>.<ext>`. Nome file generato; nome originale salvato solo in DB |
-| M6 | Nella cartella `media/` non è possibile eseguire script: l'applicazione vi scrive un `.htaccess` (se manca) che nega i file eseguibili e i file nascosti, risponde 404 ai file mancanti senza passare da `index.php` e imposta la cache di 30 giorni con `mod_expires` |
+| M6 | Nella cartella `media/` non è possibile eseguire script: l'applicazione vi scrive un `.htaccess` (se manca) che nega i file eseguibili e i file nascosti, risponde 404 ai file mancanti senza passare da `index.php` e imposta la cache di un anno con `mod_expires`. La prima riga del file ne indica la versione: un file di una versione precedente viene riscritto (al caricamento di un media, nella manutenzione e dopo le migrazioni); un file senza quell'intestazione (modificato a mano) non si tocca |
 | M7 | **Audio e video**: audio MP3, WAV, OGG, M4A, AAC, FLAC; video MP4, WebM. Tipo verificato con `fileinfo` ed estensione coerente, al massimo 30 MB (sotto i 32 MB di upload dell'hosting, §3). Senza ffmpeg sull'hosting il file non viene ricodificato: si salva così com'è come `original.<ext>` (i metadati, es. tag ID3, restano). Non si possono aggiungere agli album né usare come slide o immagini dei widget |
 
 ### 6.4 Inizializzazione: creazione del primo admin
@@ -305,6 +307,7 @@ Formato JSON, errori `application/problem+json` (RFC 9457), paginazione `?page=&
 | POST | `/api/admin/visits/reset` (`{ subjects }` o `{ all: true }`) |
 | GET | `/api/admin/system/migrations` |
 | POST | `/api/admin/system/migrate` |
+| POST | `/api/admin/system/media-variants` (varianti mancanti delle immagini, a lotti: `{ processed, remaining, failed }`, M4) |
 
 Il contratto completo è `api/openapi.yaml` (OpenAPI 3.1). Da lì `npm run api:types` genera i tipi TypeScript del client (`web/src/shared/api-types.ts`; la CI verifica che il file sia aggiornato). I test di integrazione validano ogni risposta di successo contro lo schema e ogni errore come problem+json.
 
@@ -369,7 +372,7 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
   - massimo 5 tentativi ogni 15 minuti per IP+username e 20 per IP;
   - basato su `login_attempts`;
   - l'IP reale si ricava dal Trusted Proxy.
-- **Token di reset:** 32 byte casuali, salvati solo come hash, validi 1 h, monouso; un nuovo reset invalida gli altri token e chiude le sessioni dell'utente. Con 3 token ancora validi non si inviano altre email. La risposta non rivela se l'email è registrata.
+- **Token di reset:** 32 byte casuali, salvati solo come hash, validi 1 h, monouso; un nuovo reset invalida gli altri token e chiude le sessioni dell'utente. Con 3 token ancora validi non si inviano altre email. La risposta non rivela se l'email è registrata, né con il contenuto né con i tempi: ogni richiesta dura almeno 1,5 s e l'email parte dopo la risposta dove la SAPI lo permette (`fastcgi_finish_request`). Al massimo 5 richieste ogni 15 minuti per IP (429 con `Retry-After`), registrate in `login_attempts` senza contare tra i login falliti.
 - **HTML:**
   - HTMLPurifier su ogni campo `*_html` al salvataggio (se si cambiano gli elementi ammessi va incrementata `HTML.DefinitionRev`);
   - consentiti `<iframe>` solo con `src` https verso host in `content.iframe_hosts`;
@@ -399,11 +402,14 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
   - font self-hosted (Inter).
 - **Cache HTTP:**
   - asset con hash nel nome → `Cache-Control: public, max-age=31536000, immutable`;
-  - media → 30 giorni;
-  - senza `mod_headers` la cache dei file statici si imposta con `mod_expires`, tramite `ExpiresByType`/`ExpiresDefault` negli `.htaccess` di `assets/` (1 anno) e `media/` (30 giorni); `immutable` non è ottenibile senza `mod_headers`;
-  - API pubbliche → `ETag` debole + 304 su `If-None-Match`; `public, max-age=60` per gli ospiti, `private, max-age=60` con `Vary: Cookie` per gli utenti con sessione (`HttpCacheMiddleware`);
+  - media → 1 anno (le cartelle hanno un UUID: un file non cambia mai);
+  - senza `mod_headers` la cache dei file statici si imposta con `mod_expires`, tramite `ExpiresByType`/`ExpiresDefault` negli `.htaccess` di `assets/` (1 anno) e `media/` (1 anno); `immutable` non è ottenibile senza `mod_headers`;
+  - API pubbliche → `ETag` debole + 304 su `If-None-Match`; `public, max-age=60` per gli ospiti, `private, max-age=60` con `Vary: Cookie` per gli utenti con sessione (`HttpCacheMiddleware`); nel confronto si ignorano i suffissi `-gzip` e `-br` che la compressione di Apache aggiunge all'ETag;
   - API admin → `no-store`.
-- **Cache applicativa** su file (`storage/cache`) per menu, categorie, impostazioni e blocchi, svuotata dopo ogni modifica admin ai contenuti (dopo il commit), dopo l'applicazione delle migrazioni e comunque dopo un giorno dalla manutenzione. Ogni file porta un numero di formato (`ContentCache::FORMAT`, da incrementare quando cambia la forma di un valore in cache): i file scritti da un'altra versione vengono ignorati e ricalcolati, così un aggiornamento non legge mai la cache della versione precedente.
+- **Compressione:** HTML, CSS e JavaScript sono compressi dal server; `.htaccess` aggiunge con `mod_deflate` JSON (anche `problem+json`) e SVG.
+- **Immagini nei contenuti:** in uscita (risoluzione, API pubbliche e `<noscript>`, non al salvataggio) ogni `<img>` della media library nei campi HTML riceve `width` e `height` della variante usata (rispettando quelle scelte nell'editor), `srcset` con le varianti WebP e `sizes` sulla colonna di lettura (44rem) e, se `alt` è vuoto, il testo alternativo del media (`Application\Media\MediaImages`). I dati dei media vengono dalla cache dei contenuti: a cache calda nessuna query in più.
+- **Prima slide:** la shell della home la precarica (`<link rel="preload" as="image" imagesrcset imagesizes fetchpriority="high">`, WebP).
+- **Cache applicativa** su file (`storage/cache`) per menu, categorie, impostazioni, blocchi, slide della home, dati delle immagini e "ultimi articoli" (questi ultimi per 5 minuti, o fino alla prossima pubblicazione programmata, distinti tra ospiti e registrati), svuotata dopo ogni modifica admin ai contenuti (dopo il commit), dopo l'applicazione delle migrazioni e comunque dopo un giorno dalla manutenzione. Ogni file porta un numero di formato (`ContentCache::FORMAT`, da incrementare quando cambia la forma di un valore in cache): i file scritti da un'altra versione vengono ignorati e ricalcolati, così un aggiornamento non legge mai la cache della versione precedente.
 - **Lighthouse** (mobile) ≥ 90 per Performance, Accessibilità, Best Practices e SEO su home, articolo e album. Va misurato con i file copiati in un container (il bind mount di Docker su Windows è lento) e dietro un proxy HTTPS; al rilascio dell'MVP: 100 in tutte le categorie.
 
 ### 9.3 SEO
@@ -412,10 +418,12 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
   - `<title>`;
   - `meta description` (campo dedicato, altrimenti un estratto di 160 caratteri);
   - `link rel=canonical`;
-  - Open Graph e Twitter Card (immagine: la prima del contenuto o della copertina);
+  - Open Graph e Twitter Card. Immagine: la prima del contenuto, altrimenti la copertina dell'album, altrimenti la prima slide della home, scartando quelle non della media library o con lato lungo < 600 px; con `og:image:width`, `og:image:height`, `og:image:alt`. Senza un'immagine adatta, `twitter:card` è `summary`;
+  - `article:published_time` e `article:modified_time` sugli articoli;
+  - dati strutturati JSON-LD (`<script type="application/ld+json">`, blocchi di dati che la CSP non blocca): `WebSite` con `SearchAction` in home, `Article` sugli articoli (non su quelli usati come pagine, P6) e `BreadcrumbList` dalla catena di voci di menu o categorie. Niente dati strutturati né date sui contenuti riservati;
   - `<noscript>` con titolo e testo del contenuto;
   - `lang="it"`.
-- `sitemap.xml` generata con tutti i contenuti pubblici e `lastmod`.
+- `sitemap.xml` generata con tutti i contenuti pubblici e `lastmod`. Il `lastmod` di una categoria è il più recente tra la sua modifica e quella degli articoli che contiene (sottocategorie comprese); le categorie che nessuna voce di menu raggiunge, direttamente o tramite un antenato, sono escluse.
 - `robots.txt` che esclude `/admin`, `/api`, `/accedi`, `/cerca`, `/setup`. I crawler leggono `robots.txt` solo alla radice del dominio: con l'installazione in sottocartella le stesse esclusioni si ottengono con `X-Robots-Tag: noindex` / `<meta name="robots">`, sempre emessi. La sitemap si registra in Search Console.
 - Contenuti `registered` esclusi da sitemap e ricerca pubblica, con `noindex`.
 
@@ -424,10 +432,12 @@ La verifica punto per punto è in [05-checklist-sicurezza.md](05-checklist-sicur
 - WCAG 2.1 AA:
   - landmark;
   - focus visibile;
-  - contrasto (token di colore in `web/src/shared/global.css`, tema chiaro e scuro);
+  - contrasto (token di colore in `web/src/shared/global.css`, tema chiaro e scuro): testo almeno 4,5:1, bordi dei campi e indicatore della voce di menu attiva almeno 3:1;
   - `alt` obbligatorio nella media library (con avviso se manca);
   - lightbox e menu utilizzabili da tastiera;
-  - `prefers-reduced-motion` rispettato dallo slideshow.
+  - `prefers-reduced-motion` rispettato dallo slideshow, dall'header compatto e dalla barra di caricamento;
+  - navigazione: andando avanti (anche solo cambiando `?page=`) la pagina torna in cima e il focus va al contenuto; con Indietro si ripristina la posizione. Durante il caricamento resta visibile la pagina precedente, con `aria-busy` e una barra di avanzamento;
+  - errori imprevisti: messaggio con il pulsante «Ricarica» (dopo un deploy, un chunk non più disponibile ricarica la pagina una volta da solo).
 
 ### 9.5 Logging e operatività
 
@@ -490,7 +500,7 @@ Comandi in [README.md](../README.md).
   - redirect 301;
   - 404 registrato.
   La CI crea l'admin e carica il seed prima degli E2E. Il setup del primo admin è coperto dalla prova d'installazione (§12).
-- **CI** (`ci.yml`) a ogni PR e su `main`:
+- **CI** (`ci.yml`) a ogni PR e su `main`, e richiamata da `release.yml` prima di ogni rilascio:
   - lint;
   - PHPStan;
   - test PHP con servizio MySQL;
@@ -502,7 +512,7 @@ Comandi in [README.md](../README.md).
 
 ## 12. Build e deploy
 
-1. La CI, su tag `v*` (`.github/workflows/release.yml`, script `tools/package/build.sh`), produce `mycms-<versione>.zip` e il suo `.sha256`, con la cartella `mycms-<versione>/`:
+1. La CI, su tag `v*` (`.github/workflows/release.yml`, script `tools/package/build.sh`), dopo aver superato tutti i controlli di `ci.yml`, produce `mycms-<versione>.zip` e il suo `.sha256`, con la cartella `mycms-<versione>/`:
    - `public/`: `index.php`, `.htaccess`, `.user.ini`, `assets/` della build Vite, `index.html`, `favicon.svg`;
    - `app/`: `src/`, `config/`, `migrations/`, `resources/` (con il database dei paesi DB-IP Lite, scaricato dalla CI con `tools/geoip/download.sh`), `bin/`, `vendor/` installato con `--no-dev --optimize-autoloader --classmap-authoritative`, senza `composer.*`; `.htaccess` `Require all denied`;
    - `storage/`: vuoto, con `.htaccess` `Require all denied`;

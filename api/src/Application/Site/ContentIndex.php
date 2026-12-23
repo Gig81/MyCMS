@@ -145,6 +145,33 @@ final class ContentIndex
     }
 
     /**
+     * Sottocategorie dirette visibili al visitatore.
+     *
+     * @return list<Category>
+     */
+    public function visibleChildren(int $parentId, bool $authenticated): array
+    {
+        return array_values(array_filter(
+            $this->categories(),
+            fn(Category $c): bool => $c->parentId === $parentId && $this->categoryDenial($c->id, $authenticated) === null,
+        ));
+    }
+
+    /** true se la categoria (o un antenato) è raggiungibile da un ospite tramite una voce di menu (§9.3). */
+    public function isCategoryInPublicMenu(int $id): bool
+    {
+        $ids = array_map(static fn(Category $c): int => $c->id, $this->categoryChain($id));
+        foreach ($this->menuItems() as $item) {
+            if ($item->type->isCategory() && \in_array($item->targetId, $ids, true)
+                && $this->isMenuItemPublished($item) && $this->menuItemAccess($item) === Access::Public) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Id di tutte le categorie visibili al visitatore.
      *
      * @return list<int>

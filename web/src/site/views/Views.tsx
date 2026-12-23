@@ -21,14 +21,17 @@ import { useSite } from '../data';
 import { formatPlainDate } from '../format';
 import styles from './Views.module.css';
 
-type Article = Schemas['Article'];
+type Article = Schemas['ResolvedArticleData'];
 
-/** Corpo dell'articolo (P6). Le visite si registrano nel Layout (P22). */
+/**
+ * Corpo dell'articolo (P6). Le visite si registrano nel Layout (P22). Un articolo usato come pagina
+ * (voce di menu `home` o `article`, `as_page`) non mostra data, categoria e tag (P3, P6).
+ */
 function ArticleBody({ article, heading = true }: { article: Article; heading?: boolean }) {
   return (
     <article>
       {heading && <h1>{article.title}</h1>}
-      <ArticleMeta article={article} />
+      {!article.as_page && <ArticleMeta article={article} />}
       <RichHtml html={article.intro_html + article.body_html} className="prose" />
     </article>
   );

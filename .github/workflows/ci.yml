@@ -1,6 +1,8 @@
 name: CI
 
 on:
+  # Richiamato da release.yml: un rilascio passa dagli stessi controlli.
+  workflow_call:
   pull_request:
   push:
     branches: [main]

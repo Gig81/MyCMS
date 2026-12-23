@@ -1,16 +1,23 @@
 .slideshow {
-  margin-bottom: 2.5rem;
+  margin-bottom: var(--space-7);
 }
 
+/* L'altezza viene dal rapporto dell'immagine (.sizer), con un minimo per gli schermi stretti. */
 .viewport {
   position: relative;
-  aspect-ratio: 3 / 2;
+  min-height: 11rem;
   max-height: 34rem;
   width: 100%;
   overflow: hidden;
   border-radius: var(--radius-large);
   box-shadow: var(--shadow);
   background: var(--color-surface);
+}
+
+.sizer {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .slide {
@@ -40,12 +47,18 @@
   bottom: 0;
   left: 0;
   margin: 0;
-  padding: 3rem 1.5rem 1.25rem;
+  padding: 3rem 1.5rem var(--space-5);
   background: linear-gradient(transparent, rgb(0 0 0 / 75%));
   color: #fff;
   font-size: clamp(1.1rem, 0.9rem + 1vw, 1.6rem);
   font-weight: 700;
   letter-spacing: -0.01em;
+}
+
+@media (max-width: 39.99rem) {
+  .caption {
+    padding: 1.5rem var(--space-3) var(--space-2);
+  }
 }
 
 .caption a {
@@ -56,14 +69,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
 }
 
 .control {
   min-width: 2.5rem;
   min-height: 2.5rem;
-  padding: 0 0.75rem;
+  padding: 0 var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: 999px;
   background: var(--color-raised);
@@ -74,7 +87,7 @@
 
 .dots {
   display: flex;
-  gap: 0.25rem;
+  gap: var(--space-1);
   margin: 0;
   padding: 0;
   list-style: none;

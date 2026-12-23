@@ -164,7 +164,7 @@ paths:
     post:
       tags: [Autenticazione]
       summary: Richiesta del link di reset
-      description: Risponde sempre 202, che l'email sia registrata o no.
+      description: Risponde sempre 202, che l'email sia registrata o no, in un tempo uniforme. Al massimo 5 richieste ogni 15 minuti per IP.
       operationId: forgotPassword
       parameters:
         - $ref: '#/components/parameters/CsrfHeader'
@@ -188,6 +188,7 @@ paths:
                 properties:
                   message: { type: string }
         '422': { $ref: '#/components/responses/ValidationProblem' }
+        '429': { $ref: '#/components/responses/Problem' }
 
   /api/auth/password/reset:
     post:
@@ -410,6 +411,30 @@ paths:
                   migrations:
                     type: array
                     items: { $ref: '#/components/schemas/Migration' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+
+  /api/admin/system/media-variants:
+    post:
+      tags: [Admin sistema]
+      summary: Completa un lotto di varianti mancanti delle immagini (M4)
+      description: >-
+        Elabora una immagine alla volta entro pochi secondi. Da ripetere finché `remaining` è maggiore di 0.
+      operationId: generateMediaVariants
+      parameters:
+        - $ref: '#/components/parameters/CsrfHeader'
+      responses:
+        '200':
+          description: Lotto elaborato
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [processed, remaining, failed]
+                properties:
+                  processed: { type: integer, minimum: 0, description: Immagini completate da questa richiesta }
+                  remaining: { type: integer, minimum: 0, description: Immagini ancora da elaborare }
+                  failed: { type: integer, minimum: 0, description: 'Immagini non elaborabili in questa richiesta (dettagli nel log)' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
 
@@ -1995,6 +2020,15 @@ components:
             - type: 'null'
         tags: { type: array, items: { $ref: '#/components/schemas/TagRef' } }
 
+    ResolvedArticleData:
+      description: Articolo nei dati della risoluzione di un path.
+      allOf:
+        - $ref: '#/components/schemas/Article'
+        - type: object
+          required: [as_page]
+          properties:
+            as_page: { type: boolean, description: 'true se raggiunto da una voce di menu `home` o `article`: è usato come pagina (senza data, categoria e tag)' }
+
     Article:
       allOf:
         - $ref: '#/components/schemas/ArticleSummary'
@@ -2599,7 +2633,7 @@ components:
             title: { type: string }
             article:
               oneOf:
-                - $ref: '#/components/schemas/Article'
+                - $ref: '#/components/schemas/ResolvedArticleData'
                 - type: 'null'
         meta: { $ref: '#/components/schemas/ResolveMeta' }
         sidebar: { $ref: '#/components/schemas/PageSidebar' }
@@ -2614,7 +2648,7 @@ components:
           type: object
           required: [article]
           properties:
-            article: { $ref: '#/components/schemas/Article' }
+            article: { $ref: '#/components/schemas/ResolvedArticleData' }
         meta: { $ref: '#/components/schemas/ResolveMeta' }
         sidebar: { $ref: '#/components/schemas/PageSidebar' }
         visit: { type: [string, 'null'], description: 'Token per POST /api/visits (P22); null = pagina non contata' }

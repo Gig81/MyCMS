@@ -199,6 +199,15 @@ if [[ -n "${PREV}" ]]; then
   docker exec "${PW}" node primo-avvio.mjs aggiornamento
 fi
 
+titolo "Compressione ed ETag (§9.2): JSON compresso e 304 con l'ETag modificato da mod_deflate"
+docker exec "${PW}" sh -ec '
+  headers=$(curl -ksS -D - -o /dev/null -H "Accept-Encoding: gzip" "${SMOKE_URL}/api/site" | tr -d "\r")
+  echo "$headers" | grep -qi "^content-encoding: gzip" || { echo "api/site non compresso" >&2; exit 1; }
+  etag=$(echo "$headers" | sed -n "s/^[Ee][Tt][Aa][Gg]: //p")
+  status=$(curl -ksS -o /dev/null -w "%{http_code}" -H "Accept-Encoding: gzip" -H "If-None-Match: ${etag}" "${SMOKE_URL}/api/site")
+  [ "$status" = 304 ] || { echo "atteso 304 con If-None-Match ${etag}, ricevuto ${status}" >&2; exit 1; }
+  echo "  gzip e 304 con ETag ${etag}"'
+
 titolo "Guida §7: smoke test"
 docker exec "${PW}" npm run smoke --silent
 

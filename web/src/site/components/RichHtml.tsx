@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router';
-import { basePath } from '../../shared/basePath';
+import { internalPath } from '../internalPath';
 import { enhanceMediaIn } from './media/enhance';
 
 interface Props {
@@ -35,7 +35,7 @@ export function RichHtml({ html, className }: Props) {
         return;
       }
       const anchor = (event.target as HTMLElement).closest('a');
-      if (anchor === null || anchor.target === '_blank' || anchor.hasAttribute('download')) {
+      if (anchor === null) {
         return;
       }
       const raw = anchor.getAttribute('href') ?? '';
@@ -44,19 +44,12 @@ export function RichHtml({ html, className }: Props) {
         document.getElementById(decodeURIComponent(raw.slice(1)))?.scrollIntoView();
         return;
       }
-      const url = new URL(anchor.href);
-      const base = basePath();
-      if (
-        url.origin !== window.location.origin ||
-        !(url.pathname === base || url.pathname.startsWith(`${base}/`))
-      ) {
-        return;
-      }
-      if (/^\/(api|media|assets)\//.test(url.pathname.slice(base.length))) {
+      const target = internalPath(anchor);
+      if (target === null) {
         return;
       }
       event.preventDefault();
-      void navigate(`${url.pathname.slice(base.length) || '/'}${url.search}${url.hash}`);
+      void navigate(`${target.path}${target.search}${target.hash}`);
     },
     [navigate],
   );

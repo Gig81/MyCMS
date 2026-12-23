@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MyCms\Http\Presenter;
 
+use MyCms\Application\Media\MediaImages;
 use MyCms\Application\Site\ContentIndex;
 use MyCms\Domain\Media\Album;
 use MyCms\Domain\Media\AlbumPhoto;
@@ -18,7 +19,10 @@ use MyCms\Infrastructure\Persistence\Dates;
  */
 final readonly class MediaPresenter
 {
-    public function __construct(private ContentIndex $index) {}
+    public function __construct(
+        private ContentIndex $index,
+        private MediaImages $images,
+    ) {}
 
     /**
      * Immagine per il sito: alt, dimensioni e varianti con gli URL (per srcset e <picture>).
@@ -99,7 +103,7 @@ final readonly class MediaPresenter
         }
 
         return $this->albumSummary($album, $covers) + [
-            'description_html' => $album->descriptionHtml,
+            'description_html' => $this->images->enrich($album->descriptionHtml),
             'photos' => array_map(self::photo(...), $photos),
         ];
     }

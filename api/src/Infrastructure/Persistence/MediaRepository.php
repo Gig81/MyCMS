@@ -50,6 +50,27 @@ final readonly class MediaRepository
     }
 
     /**
+     * Tutte le immagini della libreria, dalla più vecchia.
+     *
+     * @return list<Media>
+     */
+    public function images(): array
+    {
+        return array_map(
+            self::hydrate(...),
+            $this->db->fetchAll('SELECT ' . self::COLUMNS . " FROM media m WHERE m.mime LIKE 'image/%' ORDER BY m.id"),
+        );
+    }
+
+    /**
+     * @param array<string, array{width: int, height: int, files: array<string, string>}> $variants
+     */
+    public function updateVariants(int $id, array $variants, DateTimeImmutable $now): void
+    {
+        $this->db->update('media', $id, ['variants' => json_encode($variants, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES), 'updated_at' => Dates::toDb($now)]);
+    }
+
+    /**
      * Id dei media con le cartelle indicate (per riconoscere le immagini nei contenuti HTML).
      *
      * @param list<string> $storagePaths

@@ -41,7 +41,8 @@ d'installazione, **C** revisione del codice.
 | Rate limit login: 5 / 15 min per IP+username, 20 per IP | T `RateLimitTest` (6 test) |
 | IP reale solo dal Trusted Proxy | T `RateLimitTest::dietroIlProxyFidatoContaLIpRealeDelClient`, `…xForwardedForDaUnClientNonFidatoVieneIgnorato` |
 | Stessa risposta per password errata e utente inesistente | T `LoginTest::passwordErrataEUtenteInesistenteDannoLoStessoErrore` |
-| Token di reset: 32 byte, solo hash, 1 h, monouso, invalida gli altri, chiude le sessioni, max 3 in sospeso, nessuna rivelazione dell'email | T `PasswordResetTest` (9 test) |
+| Token di reset: 32 byte, solo hash, 1 h, monouso, invalida gli altri, chiude le sessioni, max 3 in sospeso, nessuna rivelazione dell'email | T `PasswordResetTest` (11 test) |
+| Recupero password: 5 richieste / 15 min per IP, tempo di risposta uniforme (almeno 1,5 s, email inviata dopo la risposta dove possibile) | T `PasswordResetTest::leRichiesteSonoLimitatePerIp…`, `…ilTempoDiRispostaEUniforme` |
 | Pannello solo per gli admin; 403 `password-change-required` finché la password non è cambiata | T `AdminAccessTest` (tutte le rotte `/api/admin/*`) |
 
 ## HTML e upload

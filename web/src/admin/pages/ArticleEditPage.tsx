@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type SubmitEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { sendJson, type Schemas } from '../../shared/api';
 import { withBase } from '../../shared/basePath';
 import { cx } from '../../shared/cx';
@@ -9,8 +9,18 @@ import styles from '../admin.module.css';
 import { joinReadMore, splitReadMore } from '../components/editorNodes';
 import { RichEditor } from '../components/RichEditor';
 import { TagPicker, type TagRef } from '../components/TagPicker';
+import { readDraft, removeDraft, writeDraft } from '../draft';
 import { Checkbox, Select, TextArea, TextInput } from '../fields';
-import { Button, Notice, PageHeader, errorMessage, fieldErrors, useApi } from '../ui';
+import {
+  Button,
+  Notice,
+  PageHeader,
+  errorMessage,
+  fieldErrors,
+  formatDateTime,
+  useApi,
+} from '../ui';
+import { hasChanges, useSaveShortcut, useUnsaved } from '../unsaved';
 import { DEFAULT_SIDEBAR, SidebarEditor, type SidebarValue } from '../components/SidebarEditor';
 
 type Article = Schemas['AdminArticle'];
@@ -82,14 +92,49 @@ function ArticleForm({
 }) {
   const navigate = useNavigate();
   const client = useQueryClient();
-  const [form, setForm] = useState<FormState>(() =>
+  const [initial] = useState<FormState>(() =>
     article === null
       ? { ...EMPTY, category_id: String(categories[0]?.id ?? '') }
       : fromArticle(article),
   );
+  const [form, setForm] = useState(initial);
+  const [baseline, setBaseline] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  // Dopo la creazione si arriva qui con state.saved: la conferma va mostrata sul form nuovo.
+  const location = useLocation();
+  const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(() =>
+    (location.state as { saved?: boolean } | null)?.saved === true
+      ? { kind: 'ok', text: 'Articolo salvato.' }
+      : null,
+  );
   const [saving, setSaving] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = hasChanges(form, baseline);
+  const release = useUnsaved(dirty);
+  useSaveShortcut(formRef);
+
+  const draftId = article === null ? 'nuovo' : String(article.id);
+  const [draft, setDraft] = useState(() => {
+    const found = readDraft<FormState>(draftId);
+    return found !== null && hasChanges({ ...initial, ...found.form }, initial) ? found : null;
+  });
+  // Finché la proposta di ripristino è aperta la bozza salvata non si tocca.
+  useEffect(() => {
+    if (draft !== null) return;
+    if (!dirty) {
+      removeDraft(draftId);
+      return;
+    }
+    const write = () => {
+      writeDraft(draftId, form);
+    };
+    const timer = setTimeout(write, 500);
+    window.addEventListener('pagehide', write);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('pagehide', write);
+    };
+  }, [draft, dirty, draftId, form]);
   const set =
     <K extends keyof FormState>(key: K) =>
     (value: FormState[K]) => {
@@ -98,6 +143,7 @@ function ArticleForm({
 
   const save = async (event: SubmitEvent) => {
     event.preventDefault();
+    if (saving) return;
     setSaving(true);
     setNotice(null);
     const { intro, body } = splitReadMore(form.html);
@@ -121,15 +167,21 @@ function ArticleForm({
           ? await sendJson<Article>('POST', '/api/admin/articles', payload)
           : await sendJson<Article>('PUT', `/api/admin/articles/${String(article.id)}`, payload);
       setErrors({});
+      removeDraft(draftId);
+      setDraft(null);
       await client.invalidateQueries({ queryKey: ['articles'] });
       await client.invalidateQueries({ queryKey: ['article', saved.id] });
       if (article === null) {
+        release();
+        setBaseline(form);
+        removeDraft(draftId);
         void navigate(`/admin/articoli/${String(saved.id)}`, {
           replace: true,
           state: { saved: true },
         });
       } else {
         setForm(fromArticle(saved));
+        setBaseline(fromArticle(saved));
         setNotice({ kind: 'ok', text: 'Articolo salvato.' });
       }
     } catch (error) {
@@ -141,7 +193,35 @@ function ArticleForm({
   };
 
   return (
-    <form className={styles.form} onSubmit={(e) => void save(e)} aria-label="Articolo">
+    <form
+      ref={formRef}
+      className={styles.form}
+      onSubmit={(e) => void save(e)}
+      aria-label="Articolo"
+    >
+      {draft !== null && (
+        <div className={cx(styles.notice, styles.noticeOk, styles.draft)} role="status">
+          <span>
+            C'è una bozza non salvata di questo articolo ({formatDateTime(draft.savedAt)}).
+          </span>
+          <Button
+            onClick={() => {
+              setForm({ ...initial, ...draft.form });
+              setDraft(null);
+            }}
+          >
+            Ripristina la bozza
+          </Button>
+          <Button
+            onClick={() => {
+              removeDraft(draftId);
+              setDraft(null);
+            }}
+          >
+            Scarta
+          </Button>
+        </div>
+      )}
       {notice !== null && <Notice kind={notice.kind}>{notice.text}</Notice>}
       <TextInput
         label="Titolo"

@@ -10,6 +10,7 @@ use MyCms\Application\Mail\Mailer;
 use MyCms\Config;
 use MyCms\ContainerFactory;
 use MyCms\Domain\Clock;
+use MyCms\Domain\Sleeper;
 use MyCms\Domain\User\Role;
 use MyCms\Domain\User\User;
 use MyCms\Http\BasePath;
@@ -44,6 +45,7 @@ abstract class IntegrationTestCase extends TestCase
 
     protected FrozenClock $clock;
     protected InMemoryMailer $mailer;
+    protected FakeSleeper $sleeper;
     protected TestHandler $logs;
     protected Config $config;
     protected string $basePath = '';
@@ -60,6 +62,7 @@ abstract class IntegrationTestCase extends TestCase
     {
         $this->clock = new FrozenClock();
         $this->mailer = new InMemoryMailer();
+        $this->sleeper = new FakeSleeper();
         $this->logs = new TestHandler();
         $this->config = self::testConfig();
 
@@ -264,6 +267,7 @@ abstract class IntegrationTestCase extends TestCase
             [
                 Clock::class => $this->clock,
                 Mailer::class => $this->mailer,
+                Sleeper::class => $this->sleeper,
                 LoggerInterface::class => new Logger('test', [$this->logs]),
             ],
         );

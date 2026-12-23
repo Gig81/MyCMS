@@ -7,6 +7,7 @@ namespace MyCms\Infrastructure\Media;
 use GdImage;
 use MyCms\Application\Exception\ApiException;
 use MyCms\Application\Exception\ValidationException;
+use MyCms\Domain\Media\Media;
 
 /**
  * Validazione e ricodifica delle immagini con GD (M1, M3, M4).
@@ -16,8 +17,8 @@ use MyCms\Application\Exception\ValidationException;
  * - L'immagine viene sempre ricodificata: i metadati (EXIF, GPS, commenti) non sopravvivono e
  *   l'orientamento EXIF viene applicato ai pixel. Di una GIF animata resta il primo fotogramma.
  * - Varianti: original (ricodificato) e thumb 400, medium 1024, large 2048 px sul lato lungo, nel formato
- *   originale e in WebP. Le varianti più grandi dell'originale non vengono create (niente ingrandimenti),
- *   tranne thumb, che c'è sempre.
+ *   originale e in WebP. thumb c'è sempre; medium e large solo se il lato lungo supera 1024 px, e large è
+ *   larga al più quanto l'originale (niente ingrandimenti).
  *
  * Le immagini GD si elaborano una alla volta e vengono liberate subito (§3: 256M di memoria).
  *
@@ -100,29 +101,89 @@ final class ImageProcessor
             $variants['original'] = ['width' => $width, 'height' => $height, 'files' => [$extension => $file]];
             $bytes = (int) filesize($targetDir . '/' . $file);
 
-            foreach (self::VARIANTS as $name => $side) {
-                if ($name !== 'thumb' && max($width, $height) <= $side) {
-                    continue;
-                }
-                [$w, $h] = self::fit($width, $height, $side);
-                $resized = $this->resize($image, $w, $h);
-                try {
-                    $files = [];
-                    foreach (array_unique([$mime, 'image/webp']) as $format) {
-                        $ext = self::FORMATS[$format][0];
-                        $this->save($resized, $format, "{$targetDir}/{$name}.{$ext}");
-                        $files[$ext] = "{$name}.{$ext}";
-                    }
-                    $variants[$name] = ['width' => $w, 'height' => $h, 'files' => $files];
-                } finally {
-                    imagedestroy($resized);
-                }
+            foreach (self::variantNames($width, $height) as $name) {
+                $variants[$name] = $this->writeVariant($image, $mime, $name, $targetDir);
             }
         } finally {
             imagedestroy($image);
         }
 
         return ['mime' => $mime, 'width' => $width, 'height' => $height, 'bytes' => $bytes, 'variants' => $variants];
+    }
+
+    /**
+     * Varianti previste per un'immagine di queste dimensioni (original esclusa).
+     *
+     * @return list<string>
+     */
+    public static function variantNames(int $width, int $height): array
+    {
+        return max($width, $height) > self::VARIANTS['medium'] ? ['thumb', 'medium', 'large'] : ['thumb'];
+    }
+
+    /**
+     * Varianti previste che un'immagine già caricata non ha.
+     *
+     * @return list<string>
+     */
+    public static function missingVariants(Media $media): array
+    {
+        if (!isset(self::FORMATS[$media->mime], $media->variants['original'])) {
+            return [];
+        }
+
+        return array_values(array_diff(self::variantNames($media->width, $media->height), array_keys($media->variants)));
+    }
+
+    /**
+     * Genera dal file originale le varianti mancanti e restituisce tutte le varianti del media.
+     *
+     * @return array<string, Variant>
+     *
+     * @throws ValidationException|ApiException
+     */
+    public function completeVariants(string $dir, Media $media): array
+    {
+        $variants = $media->variants;
+        $path = $dir . '/' . (array_values($variants['original']['files'] ?? [])[0] ?? '');
+        if (!is_file($path)) {
+            throw new \RuntimeException("File originale mancante: {$path}");
+        }
+        $this->assertMemory($media->width, $media->height);
+        // L'originale è già stato ricodificato e orientato al caricamento.
+        $image = $this->load($path, $media->mime);
+        try {
+            foreach (self::missingVariants($media) as $name) {
+                $variants[$name] = $this->writeVariant($image, $media->mime, $name, $dir);
+            }
+        } finally {
+            imagedestroy($image);
+        }
+
+        return $variants;
+    }
+
+    /**
+     * Ridimensiona e salva una variante nel formato originale e in WebP.
+     *
+     * @return Variant
+     */
+    private function writeVariant(GdImage $source, string $mime, string $name, string $targetDir): array
+    {
+        [$width, $height] = self::fit(imagesx($source), imagesy($source), self::VARIANTS[$name]);
+        $resized = $this->resize($source, $width, $height);
+        try {
+            $files = [];
+            foreach (array_unique([$mime, 'image/webp']) as $format) {
+                $ext = self::FORMATS[$format][0];
+                $this->save($resized, $format, "{$targetDir}/{$name}.{$ext}");
+                $files[$ext] = "{$name}.{$ext}";
+            }
+        } finally {
+            imagedestroy($resized);
+        }
+
+        return ['width' => $width, 'height' => $height, 'files' => $files];
     }
 
     /**

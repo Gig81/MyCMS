@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { cx } from '../../shared/cx';
 import type { Schemas } from '../../shared/api';
+import { SidebarContext } from '../layoutContext';
 import { AppLink } from './AppLink';
 import { Picture } from './Picture';
 import styles from './Slideshow.module.css';
@@ -8,6 +9,12 @@ import styles from './Slideshow.module.css';
 type Slide = Schemas['Site']['settings']['home_slides'][number];
 
 export const SLIDE_INTERVAL = 6000;
+
+// Larghezze reali della colonna del contenuto (Layout.module.css): pagina al massimo 74rem con
+// 1.25rem per lato; da 62rem la sidebar toglie 19rem più 3rem di spazio.
+const SIZES_WITH_SIDEBAR =
+  '(min-width: 74rem) 49.5rem, (min-width: 62rem) calc(100vw - 24.5rem), calc(100vw - 2.5rem)';
+const SIZES_FULL = '(min-width: 74rem) 71.5rem, calc(100vw - 2.5rem)';
 
 function prefersReducedMotion(): boolean {
   return (
@@ -25,6 +32,12 @@ export function Slideshow({ slides }: { slides: Slide[] }) {
   const [playing, setPlaying] = useState(() => !prefersReducedMotion());
   const [hovered, setHovered] = useState(false);
   const count = slides.length;
+  const sizes = useContext(SidebarContext) ? SIZES_WITH_SIDEBAR : SIZES_FULL;
+  // La slide appena lasciata resta nel DOM (è già scaricata) per la dissolvenza.
+  const [seen, setSeen] = useState({ current: 0, previous: 0 });
+  if (seen.current !== index) {
+    setSeen({ current: index, previous: seen.current });
+  }
 
   useEffect(() => {
     if (!playing || hovered || count < 2) {
@@ -38,7 +51,9 @@ export function Slideshow({ slides }: { slides: Slide[] }) {
     };
   }, [playing, hovered, count]);
 
-  if (count === 0) {
+  // La prima slide dà il rapporto a tutte, così l'altezza non cambia scorrendo.
+  const first = slides[0]?.image;
+  if (first === undefined) {
     return null;
   }
   const go = (next: number) => {
@@ -64,6 +79,13 @@ export function Slideshow({ slides }: { slides: Slide[] }) {
       }}
     >
       <div className={styles.viewport} aria-live={playing ? 'off' : 'polite'}>
+        {/* Segnaposto con il rapporto dell'immagine: viewBox non è uno stile inline (CSP). */}
+        <svg
+          className={styles.sizer}
+          viewBox={`0 0 ${String(first.width)} ${String(first.height)}`}
+          aria-hidden="true"
+          focusable="false"
+        />
         {slides.map((slide, i) => (
           <div
             key={slide.media_id}
@@ -73,13 +95,16 @@ export function Slideshow({ slides }: { slides: Slide[] }) {
             aria-label={`${String(i + 1)} di ${String(count)}`}
             aria-hidden={i !== index}
           >
-            <Picture
-              image={slide.image}
-              sizes="(min-width: 72rem) 72rem, 100vw"
-              fallback="large"
-              eager={i === 0}
-              className={styles.image}
-            />
+            {(i === index || i === (index + 1) % count || i === seen.previous) && (
+              <Picture
+                image={slide.image}
+                sizes={sizes}
+                fallback="large"
+                eager={i === 0}
+                fetchPriority={i === 0 ? 'high' : undefined}
+                className={styles.image}
+              />
+            )}
             {slide.title !== '' && (
               <p className={styles.caption}>
                 {slide.link !== '' && i === index ? (

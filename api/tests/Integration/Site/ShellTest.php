@@ -79,7 +79,7 @@ final class ShellTest extends ContentTestCase
         self::assertStringContainsString('<meta name="description" content="Salita &amp; tornanti">', $html);
         self::assertStringContainsString('<link rel="canonical" href="https://www.example.com/cms/moto/passo-dello-stelvio">', $html);
         self::assertStringContainsString('<meta property="og:type" content="article">', $html);
-        self::assertMatchesRegularExpression('#<meta property="og:image" content="https://www\.example\.com/cms/media/\d{4}/\d{2}/[a-f0-9-]+/medium\.jpg">#', $html);
+        self::assertMatchesRegularExpression('#<meta property="og:image" content="https://www\.example\.com/cms/media/\d{4}/\d{2}/[a-f0-9-]+/large\.jpg">#', $html);
         self::assertStringContainsString('<noscript><header><p><a href="/">Il mio sito</a></p><nav><ul><li><a href="/moto">Moto</a></li></ul></nav></header><main><h1>Passo dello Stelvio</h1>', $html);
         self::assertStringContainsString('src="/assets/index-abc.js"', $html);
         self::assertSame('', $response->header('X-Robots-Tag'));

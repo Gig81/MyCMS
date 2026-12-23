@@ -126,6 +126,38 @@ final class PasswordResetTest extends IntegrationTestCase
         self::assertTrue($this->logs->hasErrorThatContains('reset della password non inviata'));
     }
 
+    #[Test]
+    public function leRichiesteSonoLimitatePerIpSenzaContareTraILoginFalliti(): void
+    {
+        $this->createUser('mario');
+        $this->fetchCsrfToken();
+        for ($i = 0; $i < 5; $i++) {
+            $this->request('POST', '/api/auth/password/forgot', ['email' => 'nessuno@example.com'])->assertStatus(202);
+        }
+
+        $limited = $this->request('POST', '/api/auth/password/forgot', ['email' => 'mario@example.com'])->assertProblem(429, 'too-many-requests');
+        self::assertSame('900', $limited->header('Retry-After'));
+        self::assertSame([], $this->mailer->sent);
+        self::assertSame(0, (int) $this->db()->fetchValue('SELECT COUNT(*) FROM login_attempts WHERE success = 0'));
+
+        $this->clock->advance(901);
+        $this->request('POST', '/api/auth/password/forgot', ['email' => 'mario@example.com'])->assertStatus(202);
+        self::assertCount(1, $this->mailer->sent);
+    }
+
+    #[Test]
+    public function ilTempoDiRispostaEUniforme(): void
+    {
+        $this->createUser('mario');
+        $this->fetchCsrfToken();
+
+        $this->request('POST', '/api/auth/password/forgot', ['email' => 'mario@example.com'])->assertStatus(202);
+        $this->request('POST', '/api/auth/password/forgot', ['email' => 'nessuno@example.com'])->assertStatus(202);
+
+        // Il clock è fermo: in entrambi i casi si attende la durata minima intera.
+        self::assertSame([1.5, 1.5], $this->sleeper->sleeps);
+    }
+
     private function requestToken(string $email, bool $expectEmail = true): string
     {
         if ($this->csrfToken === null) {

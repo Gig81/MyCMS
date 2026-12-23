@@ -39,3 +39,10 @@ DirectorySlash Off
     </If>
     ExpiresByType image/svg+xml "access plus 7 days"
 </IfModule>
+
+# Compressione (§9.2): HTML, CSS e JavaScript sono già compressi dal server, JSON e SVG no.
+<IfModule mod_deflate.c>
+    <IfModule mod_filter.c>
+        AddOutputFilterByType DEFLATE application/json application/problem+json image/svg+xml
+    </IfModule>
+</IfModule>

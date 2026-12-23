@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { sendJson, type Schemas } from '../../shared/api';
 import { withBase } from '../../shared/basePath';
@@ -19,6 +19,7 @@ import {
   useAction,
   useApi,
 } from '../ui';
+import { hasChanges, useSaveShortcut, useUnsaved } from '../unsaved';
 
 type Album = Schemas['AdminAlbum'];
 type AlbumDetail = Schemas['AdminAlbumDetail'];
@@ -130,6 +131,8 @@ function PhotosEditor({ album }: { album: AlbumDetail }) {
   }));
   const [photos, setPhotos] = useState<PhotoDraft[]>(initial);
   const [cover, setCover] = useState<number | null>(album.cover_media_id);
+  const [baseline, setBaseline] = useState(() => ({ photos: initial, cover }));
+  const release = useUnsaved(hasChanges({ photos, cover }, baseline));
   const [dragged, setDragged] = useState<number | null>(null);
   const [picking, setPicking] = useState(false);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -253,6 +256,8 @@ function PhotosEditor({ album }: { album: AlbumDetail }) {
           onClick={() => {
             save.mutate(undefined, {
               onSuccess: () => {
+                release();
+                setBaseline({ photos, cover });
                 setNotice({ kind: 'ok', text: 'Foto salvate.' });
               },
               onError: (e) => {
@@ -295,6 +300,10 @@ function AlbumForm({ album }: { album: AlbumDetail | null }) {
     access: album?.access ?? 'public',
     is_published: album?.is_published ?? true,
   });
+  const [baseline, setBaseline] = useState(form);
+  const release = useUnsaved(hasChanges(form, baseline));
+  const formRef = useRef<HTMLFormElement>(null);
+  useSaveShortcut(formRef);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const save = useAction(() => {
@@ -308,6 +317,8 @@ function AlbumForm({ album }: { album: AlbumDetail | null }) {
     save.mutate(undefined, {
       onSuccess: (saved) => {
         setErrors({});
+        release();
+        setBaseline(form);
         if (album === null) void navigate(`/admin/album/${String(saved.id)}`, { replace: true });
         else setNotice({ kind: 'ok', text: 'Album salvato.' });
       },
@@ -318,7 +329,7 @@ function AlbumForm({ album }: { album: AlbumDetail | null }) {
     });
   };
   return (
-    <form className={styles.form} onSubmit={submit} aria-label="Album">
+    <form ref={formRef} className={styles.form} onSubmit={submit} aria-label="Album">
       {notice !== null && <Notice kind={notice.kind}>{notice.text}</Notice>}
       <TextInput
         label="Titolo"

@@ -78,7 +78,7 @@ final readonly class AuthController
         $email = $input->email('email');
         $input->validate();
 
-        $this->passwordReset->request($email);
+        $this->passwordReset->request($email, self::clientIp($request));
 
         return Json::respond($response, ['message' => 'Se l\'indirizzo è registrato, riceverai un\'email con le istruzioni.'], 202);
     }

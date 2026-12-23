@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MyCms\Application\Site;
 
+use MyCms\Application\Media\MediaImages;
 use MyCms\Application\Settings\Settings;
 use MyCms\Domain\Content\Access;
 use MyCms\Domain\Content\BlockPosition;
@@ -29,15 +30,27 @@ final readonly class SiteData
         private BlockRepository $blocks,
         private MediaRepository $media,
         private BlockRenderer $renderer,
+        private MediaImages $images,
     ) {}
 
     /**
      * Slide della home con l'immagine (P3); quelle con un'immagine non più esistente sono omesse.
      *
+     * In cache: le modifiche alle impostazioni e ai media la svuotano.
+     *
      * @param array<mixed> $slides
      * @return list<array{media_id: int, title: string, link: string, image: array<string, mixed>}>
      */
     private function slides(array $slides): array
+    {
+        return $this->cache->remember('home-slides', fn(): array => $this->buildSlides($slides));
+    }
+
+    /**
+     * @param array<mixed> $slides
+     * @return list<array{media_id: int, title: string, link: string, image: array<string, mixed>}>
+     */
+    private function buildSlides(array $slides): array
     {
         $ids = [];
         foreach ($slides as $slide) {
@@ -90,7 +103,7 @@ final readonly class SiteData
         return [
             'title' => $values['site.title'],
             'tagline' => $values['site.tagline'],
-            'footer_html' => $values['site.footer_html'],
+            'footer_html' => $this->images->enrich(\is_string($values['site.footer_html']) ? $values['site.footer_html'] : ''),
             'default_description' => $values['seo.default_description'],
             'home_slides' => $this->slides(\is_array($values['home.slides']) ? $values['home.slides'] : []),
             'social_links' => $values['social.links'],

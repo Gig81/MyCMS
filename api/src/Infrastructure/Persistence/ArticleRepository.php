@@ -123,6 +123,28 @@ final readonly class ArticleRepository
     }
 
     /**
+     * Gli ultimi articoli visibili per data, senza conteggio né paginazione (blocco "ultimi articoli").
+     *
+     * @param PublicFilter $filter
+     * @return list<Article>
+     */
+    public function latest(array $filter, int $limit): array
+    {
+        [$whereSql, $params] = $this->publicWhere($filter);
+
+        return array_map(self::hydrate(...), $this->db->fetchAll(
+            'SELECT ' . self::BASE . ' ' . self::FROM . " {$whereSql} ORDER BY a.published_at DESC, a.id DESC LIMIT :limit",
+            $params + ['limit' => $limit],
+        ));
+    }
+
+    /** Data della prossima pubblicazione programmata, null se non ce ne sono. */
+    public function nextPublication(DateTimeImmutable $now): ?DateTimeImmutable
+    {
+        return Dates::fromDb($this->db->fetchValue("SELECT MIN(published_at) FROM articles WHERE status = 'published' AND published_at > ?", [Dates::toDb($now)]));
+    }
+
+    /**
      * Ricerca full-text (P10) in boolean mode, ordinata per rilevanza. Restituisce anche il corpo per l'estratto.
      *
      * @param PublicFilter $filter

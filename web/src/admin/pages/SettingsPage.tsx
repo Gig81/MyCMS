@@ -1,10 +1,11 @@
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { sendJson, type Schemas } from '../../shared/api';
 import styles from '../admin.module.css';
 import { MediaPicker, thumbUrl } from '../components/MediaLibrary';
 import { RichEditor } from '../components/RichEditor';
 import { Select, TextArea, TextInput } from '../fields';
 import { Button, Notice, PageHeader, errorMessage, fieldErrors, useAction, useApi } from '../ui';
+import { hasChanges, useSaveShortcut, useUnsaved } from '../unsaved';
 
 type Settings = Schemas['Settings'];
 type Slide = Schemas['HomeSlide'] & { thumb?: string };
@@ -29,6 +30,11 @@ function move<T>(list: T[], from: number, to: number): T[] {
   return next;
 }
 
+/** Le slide senza la miniatura, che serve solo al form. */
+function slideValues(slides: Slide[]) {
+  return slides.map(({ media_id, title, link }) => ({ media_id, title, link }));
+}
+
 function SettingsForm({
   initial,
   slideThumbs,
@@ -40,9 +46,13 @@ function SettingsForm({
   const [slides, setSlides] = useState<Slide[]>(
     initial['home.slides'].map((s) => ({ ...s, thumb: slideThumbs.get(s.media_id) })),
   );
+  const [baseline, setBaseline] = useState(() => ({ form: initial, slides: slideValues(slides) }));
   const [picking, setPicking] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  useUnsaved(hasChanges({ form, slides: slideValues(slides) }, baseline));
+  useSaveShortcut(formRef);
   const save = useAction(
     (payload: Partial<Settings>) => sendJson<Settings>('PUT', '/api/admin/settings', payload),
     ['settings'],
@@ -62,12 +72,13 @@ function SettingsForm({
     event.preventDefault();
     const payload = {
       ...form,
-      'home.slides': slides.map(({ media_id, title, link }) => ({ media_id, title, link })),
+      'home.slides': slideValues(slides),
     };
     save.mutate(payload, {
       onSuccess: (saved) => {
         setErrors({});
         setForm(saved);
+        setBaseline({ form: saved, slides: slideValues(slides) });
         setNotice({ kind: 'ok', text: 'Impostazioni salvate.' });
       },
       onError: (e) => {
@@ -78,7 +89,7 @@ function SettingsForm({
   };
 
   return (
-    <form className={styles.form} onSubmit={submit} aria-label="Impostazioni">
+    <form ref={formRef} className={styles.form} onSubmit={submit} aria-label="Impostazioni">
       {notice !== null && <Notice kind={notice.kind}>{notice.text}</Notice>}
       <h2>Sito</h2>
       <TextInput

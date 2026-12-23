@@ -1,0 +1,20 @@
+/* Base comune di pulsanti e campi di sito (Forms.module.css) e pannello (admin.module.css). */
+.control {
+  border: 1px solid var(--color-border-input);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+}
+
+.control[aria-invalid='true'] {
+  border-color: var(--color-error);
+}
+
+.button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+}

@@ -78,12 +78,7 @@ final readonly class PublicContentController
         $id = self::intArg($args, 'id');
         $this->assertCategoryVisible($id, $authenticated);
         $category = $this->index->category($id) ?? throw ApiException::notFound();
-        $children = [];
-        foreach ($this->index->categories() as $child) {
-            if ($child->parentId === $id && $this->index->categoryDenial($child->id, $authenticated) === null) {
-                $children[] = $this->presenter->categoryRef($child);
-            }
-        }
+        $children = array_map($this->presenter->categoryRef(...), $this->index->visibleChildren($id, $authenticated));
 
         return Json::respond($response, $this->presenter->category($category) + ['children' => $children]);
     }

@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { sendJson, type Schemas } from '../../shared/api';
 import { withBase } from '../../shared/basePath';
 import styles from '../admin.module.css';
@@ -16,6 +16,7 @@ import {
   useAction,
   useApi,
 } from '../ui';
+import { hasChanges, useSaveShortcut, useUnsaved } from '../unsaved';
 
 type Category = Schemas['AdminCategory'];
 
@@ -44,6 +45,10 @@ function CategoryForm({
   const [form, setForm] = useState(draft);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = hasChanges(form, draft);
+  useUnsaved(dirty);
+  useSaveShortcut(formRef);
   const save = useAction(
     (payload: Record<string, unknown>) =>
       form.id === null
@@ -84,8 +89,9 @@ function CategoryForm({
       title={form.id === null ? 'Nuova categoria' : 'Modifica categoria'}
       onClose={onClose}
       wide
+      dirty={dirty}
     >
-      <form className={styles.form} onSubmit={submit} aria-label="Categoria">
+      <form ref={formRef} className={styles.form} onSubmit={submit} aria-label="Categoria">
         {error !== null && <Notice kind="error">{error}</Notice>}
         <TextInput
           label="Titolo"

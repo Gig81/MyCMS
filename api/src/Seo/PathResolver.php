@@ -6,6 +6,7 @@ namespace MyCms\Seo;
 
 use MyCms\Application\Content\ContentSidebar;
 use MyCms\Application\Content\RedirectService;
+use MyCms\Application\Media\MediaImages;
 use MyCms\Application\Settings\Settings;
 use MyCms\Application\Site\BlockRenderer;
 use MyCms\Application\Site\ContentIndex;
@@ -17,6 +18,7 @@ use MyCms\Domain\Content\Access;
 use MyCms\Domain\Content\Article;
 use MyCms\Domain\Content\Category;
 use MyCms\Domain\Content\ContentPath;
+use MyCms\Domain\Content\HtmlText;
 use MyCms\Domain\Content\MenuItem;
 use MyCms\Domain\Content\MenuItemType;
 use MyCms\Domain\Content\RequestPath;
@@ -54,6 +56,7 @@ final readonly class PathResolver
         private BlockRenderer $blocks,
         private VisitService $visits,
         private Clock $clock,
+        private MediaImages $images,
     ) {}
 
     /**
@@ -210,7 +213,7 @@ final readonly class PathResolver
         $article = null;
         if ($item?->targetId !== null) {
             [$found] = $this->articles->find($item->targetId, $authenticated);
-            $article = $found === null ? null : $this->presenter->article($found);
+            $article = $found === null ? null : $this->presenter->article($found) + ['as_page' => true];
         }
 
         return Resolution::content('home', ['title' => $item->title ?? '', 'article' => $article], $this->meta(
@@ -238,7 +241,8 @@ final readonly class PathResolver
         if ($article === null) {
             return Resolution::denied($denial ?? 'not-found');
         }
-        $data = $this->presenter->article($article);
+        // Raggiunto da una voce di menu di tipo "article": è usato come pagina (P6).
+        $data = $this->presenter->article($article) + ['as_page' => $item !== null];
         $registered = $this->articles->effectiveAccess($article) === Access::Registered;
 
         return Resolution::content('article', ['article' => $data], $this->meta(
@@ -285,14 +289,7 @@ final readonly class PathResolver
      */
     private function children(Category $parent, bool $authenticated): array
     {
-        $children = [];
-        foreach ($this->index->categories() as $category) {
-            if ($category->parentId === $parent->id && $this->index->categoryDenial($category->id, $authenticated) === null) {
-                $children[] = $this->presenter->categoryRef($category);
-            }
-        }
-
-        return $children;
+        return array_map($this->presenter->categoryRef(...), $this->index->visibleChildren($parent->id, $authenticated));
     }
 
     private function tag(?string $slug, int $page, bool $authenticated, ?MenuItem $item = null): Resolution
@@ -350,8 +347,8 @@ final readonly class PathResolver
     {
         return Resolution::content('contact', [
             'title' => $item->title ?? 'Contatti',
-            'intro_html' => $this->settings->string('contact.intro_html'),
-            'privacy_html' => $this->settings->string('contact.privacy_html'),
+            'intro_html' => $this->images->enrich($this->settings->string('contact.intro_html')),
+            'privacy_html' => $this->images->enrich($this->settings->string('contact.privacy_html')),
             'social_links' => $this->settings->get('social.links'),
         ], $this->meta($item->title ?? 'Contatti', '', $this->index->contactUrl()), 'contact', $item?->sidebar);
     }
@@ -377,7 +374,7 @@ final readonly class PathResolver
     /** Descrizione di ripiego: primi 160 caratteri del testo (§9.3). */
     private static function summary(string $html): string
     {
-        $text = trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', html_entity_decode(strip_tags(str_replace('<', ' <', $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8')));
+        $text = HtmlText::plain($html);
         if (mb_strlen($text) <= 160) {
             return $text;
         }

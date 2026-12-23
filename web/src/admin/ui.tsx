@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ApiError, getJson } from '../shared/api';
 import { cx } from '../shared/cx';
 import styles from './admin.module.css';
+import { LEAVE_QUESTION } from './unsaved';
 
 /** Messaggio leggibile da un errore dell'API (problem+json). */
 export function errorMessage(error: unknown): string {
@@ -87,50 +88,72 @@ export function PageHeader({ title, actions }: { title: string; actions?: ReactN
   );
 }
 
-/** Finestra modale accessibile: focus iniziale, Esc per chiudere, focus restituito alla chiusura. */
+/**
+ * Finestra modale: <dialog> con showModal(), quindi focus trattenuto e resto della pagina inerte.
+ * Alla chiusura il focus torna all'elemento che l'ha aperta. Con `dirty` chiede conferma.
+ */
 export function Modal({
   title,
   onClose,
   children,
   wide = false,
+  dirty = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  dirty?: boolean;
 }) {
   const titleId = useId();
-  const ref = useRef<HTMLDivElement>(null);
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
+    const dialog = ref.current;
+    if (dialog === null) return;
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    ref.current?.querySelector<HTMLElement>('input, textarea, select, button')?.focus();
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
+    // jsdom non implementa showModal().
+    if (typeof dialog.showModal === 'function') dialog.showModal();
+    else dialog.setAttribute('open', '');
+    dialog.querySelector<HTMLElement>('input, textarea, select, button')?.focus();
     return () => {
-      document.removeEventListener('keydown', onKey);
+      if (typeof dialog.close === 'function') dialog.close();
       opener?.focus();
     };
-  }, [onClose]);
+  }, []);
+  const requestClose = () => {
+    if (!dirty || window.confirm(LEAVE_QUESTION)) onClose();
+  };
   return (
-    <div className={styles.backdrop}>
-      <div
-        ref={ref}
-        className={cx(styles.modal, wide && styles.modalWide)}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-      >
-        <div className={styles.modalHeader}>
-          <h2 id={titleId}>{title}</h2>
-          <Button variant="link" onClick={onClose}>
-            Chiudi
-          </Button>
-        </div>
-        {children}
+    <dialog
+      ref={ref}
+      className={cx(styles.modal, wide && styles.modalWide)}
+      aria-labelledby={titleId}
+      // Esc: si intercetta il tasto (e l'evento cancel) per poter chiedere conferma. Le finestre
+      // annidate non devono chiudere anche quella che le contiene.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        requestClose();
+      }}
+      onCancel={(event) => {
+        if (event.target !== event.currentTarget) return;
+        event.preventDefault();
+        requestClose();
+      }}
+      // Il browser può chiudere comunque (Esc ripetuto): lo stato di React deve seguirlo.
+      onClose={(event) => {
+        if (event.target === event.currentTarget && !event.currentTarget.open) onClose();
+      }}
+    >
+      <div className={styles.modalHeader}>
+        <h2 id={titleId}>{title}</h2>
+        <Button variant="link" onClick={requestClose}>
+          Chiudi
+        </Button>
       </div>
-    </div>
+      {children}
+    </dialog>
   );
 }
 

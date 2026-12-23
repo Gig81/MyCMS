@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace MyCms\Application\Site;
 
 use MyCms\Application\Content\ContentSidebar;
+use MyCms\Application\Media\MediaImages;
+use MyCms\Domain\Clock;
 use MyCms\Domain\Content\BlockType;
 use MyCms\Domain\Media\Media;
 use MyCms\Domain\Media\MediaKind;
 use MyCms\Http\Presenter\MediaPresenter;
+use MyCms\Infrastructure\Cache\ContentCache;
 use MyCms\Infrastructure\Persistence\Dates;
 use MyCms\Infrastructure\Persistence\MediaRepository;
 
@@ -21,10 +24,16 @@ use MyCms\Infrastructure\Persistence\MediaRepository;
  */
 final readonly class BlockRenderer
 {
+    /** Scadenza della cache del blocco "ultimi articoli", in secondi. */
+    public const LATEST_TTL = 300;
+
     public function __construct(
         private MediaRepository $media,
         private PublicArticles $articles,
         private ContentIndex $index,
+        private MediaImages $images,
+        private ContentCache $cache,
+        private Clock $clock,
     ) {}
 
     /**
@@ -107,7 +116,7 @@ final readonly class BlockRenderer
 
         switch ($type) {
             case BlockType::Html:
-                $block['content_html'] = $row['content_html'];
+                $block['content_html'] = $this->images->enrich($row['content_html']);
                 break;
             case BlockType::LatestArticles:
                 $block['articles'] = $this->latestArticles($config, $authenticated);
@@ -192,30 +201,38 @@ final readonly class BlockRenderer
     }
 
     /**
+     * In cache per LATEST_TTL secondi (o fino alla prossima pubblicazione programmata), distinta tra
+     * ospiti e registrati; ogni modifica admin la svuota (§9.2).
+     *
      * @param array<mixed> $config
      * @return list<array{id: int, title: string, url: string, published_at: ?string}>
      */
     private function latestArticles(array $config, bool $authenticated): array
     {
         $count = \is_int($config['count'] ?? null) ? $config['count'] : 5;
-        $categoryIds = null;
-        if (\is_array($config['category_ids'] ?? null) && $config['category_ids'] !== []) {
-            $categoryIds = [];
-            foreach ($config['category_ids'] as $id) {
-                if (\is_int($id)) {
-                    $categoryIds = [...$categoryIds, ...$this->index->visibleSubtree($id, $authenticated)];
-                }
-            }
-            $categoryIds = array_values(array_unique($categoryIds));
-        }
-        // Gli ultimi per data: qui "in evidenza" non conta (vale per il blog di categoria, P4).
-        [$articles] = $this->articles->list($categoryIds, $authenticated, 1, $count, featuredFirst: false);
+        $filter = \is_array($config['category_ids'] ?? null) ? $config['category_ids'] : [];
+        $key = 'latest-' . ($authenticated ? 'user' : 'guest') . '-' . md5((string) json_encode([$count, $filter]));
 
-        return array_map(fn($a): array => [
-            'id' => $a->id,
-            'title' => $a->title,
-            'url' => $this->index->articleUrl($a->id, $a->slug, $a->categoryId),
-            'published_at' => Dates::toApi($a->publishedAt),
-        ], $articles);
+        return $this->cache->rememberUntil($key, $this->clock->now(), function () use ($count, $filter, $authenticated): array {
+            $categoryIds = null;
+            if ($filter !== []) {
+                $categoryIds = [];
+                foreach ($filter as $id) {
+                    if (\is_int($id)) {
+                        $categoryIds = [...$categoryIds, ...$this->index->visibleSubtree($id, $authenticated)];
+                    }
+                }
+                $categoryIds = array_values(array_unique($categoryIds));
+            }
+            // Gli ultimi per data: qui "in evidenza" non conta (vale per il blog di categoria, P4).
+            [$articles, $expires] = $this->articles->latest($categoryIds, $authenticated, $count, self::LATEST_TTL);
+
+            return [array_map(fn($a): array => [
+                'id' => $a->id,
+                'title' => $a->title,
+                'url' => $this->index->articleUrl($a->id, $a->slug, $a->categoryId),
+                'published_at' => Dates::toApi($a->publishedAt),
+            ], $articles), $expires];
+        });
     }
 }

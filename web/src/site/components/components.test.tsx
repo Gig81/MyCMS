@@ -2,6 +2,8 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Schemas } from '../../shared/api';
+import { ArticleTable } from './ArticleList';
+import { SocialLinks } from './Blocks';
 import { ContactForm } from './ContactForm';
 import { Lightbox } from './Lightbox';
 import { Nav } from './Nav';
@@ -120,6 +122,26 @@ describe('Nav', () => {
     expect(toggle).toHaveFocus();
   });
 
+  it('chiude il sottomenu con un clic fuori o quando il focus esce', () => {
+    render(
+      <MemoryRouter>
+        <Nav items={items} />
+        <button type="button">fuori</button>
+      </MemoryRouter>,
+    );
+    const toggle = screen.getByRole('button', { name: 'Sottomenu di Moto' });
+    const outside = screen.getByRole('button', { name: 'fuori' });
+    fireEvent.click(toggle);
+    // La sola pressione non chiude: nel drawer accorcerebbe la lista sotto il dito (tocco sulla voce sbagliata).
+    fireEvent.pointerDown(outside);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(outside);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(toggle);
+    fireEvent.blur(toggle, { relatedTarget: outside });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
   it('apre i link esterni in una nuova scheda con rel="noopener"', () => {
     render(
       <MemoryRouter>
@@ -164,6 +186,19 @@ describe('Slideshow', () => {
     expect(current()).toBe(1);
     fireEvent.click(screen.getByRole('button', { name: 'Slide 3' }));
     expect(current()).toBe(2);
+  });
+
+  it('scarica solo la slide corrente e la successiva, la prima con priorità alta', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <Slideshow slides={slides} />
+      </MemoryRouter>,
+    );
+    const images = container.querySelectorAll('img');
+    expect(images).toHaveLength(2);
+    expect(images[0]).toHaveAttribute('fetchpriority', 'high');
+    expect(images[1]).not.toHaveAttribute('fetchpriority');
+    expect(container.querySelector('svg[viewBox]')).toHaveAttribute('viewBox', '0 0 1600 1056');
   });
 
   it('con prefers-reduced-motion non parte da sola', () => {
@@ -271,5 +306,44 @@ describe('ContactForm', () => {
     expect(post).toBeDefined();
     const body = JSON.parse(post?.[1]?.body as string) as Record<string, unknown>;
     expect(body).toMatchObject({ name: 'Mario', privacy: true, form_token: '1.abc', website: '' });
+  });
+});
+
+describe('elenchi e profili', () => {
+  it('segnala gli articoli in evidenza nella tabella', () => {
+    const article = (id: number, featured: boolean): Schemas['ArticleSummary'] => ({
+      id,
+      title: `Articolo ${String(id)}`,
+      slug: `a-${String(id)}`,
+      url: `/a-${String(id)}`,
+      intro_html: '',
+      has_more: false,
+      published_at: null,
+      is_featured: featured,
+      access: 'public',
+      hits: 0,
+      author: null,
+      category: null,
+      tags: [],
+    });
+    render(
+      <MemoryRouter>
+        <ArticleTable articles={[article(1, true), article(2, false)]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByText('In evidenza')).toHaveLength(1);
+  });
+
+  it('mostra un’icona nascosta agli screen reader accanto a ogni profilo', () => {
+    const { container } = render(
+      <MemoryRouter>
+        <SocialLinks links={[{ network: 'github', url: 'https://github.com/x', label: '' }]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: /^GitHub/ })).toBeInTheDocument();
+    expect(container.querySelector('svg[data-network="github"]')).toHaveAttribute(
+      'aria-hidden',
+      'true',
+    );
   });
 });

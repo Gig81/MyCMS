@@ -20,7 +20,8 @@ use Psr\Http\Server\RequestHandlerInterface;
  *   il browser rivalida a ogni visita e riceve 304 se nulla è cambiato);
  * - API admin, autenticazione, setup e token dei form: mai in cache (`no-store`, vedi SecurityHeaders).
  *
- * Un `If-None-Match` uguale all'ETag riceve 304 senza corpo.
+ * Un `If-None-Match` uguale all'ETag riceve 304 senza corpo. mod_deflate (e mod_brotli) aggiungono
+ * "-gzip" o "-br" all'ETag delle risposte compresse: il suffisso si ignora nel confronto.
  */
 final readonly class HttpCacheMiddleware implements MiddlewareInterface
 {
@@ -81,7 +82,7 @@ final readonly class HttpCacheMiddleware implements MiddlewareInterface
             return false;
         }
         foreach (explode(',', $ifNoneMatch) as $candidate) {
-            $candidate = trim($candidate);
+            $candidate = (string) preg_replace('/-(?:gzip|br)(?="?$)/', '', trim($candidate));
             if ($candidate === '*' || $candidate === $etag || 'W/' . $candidate === $etag) {
                 return true;
             }

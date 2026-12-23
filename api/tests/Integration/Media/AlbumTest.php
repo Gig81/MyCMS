@@ -47,11 +47,11 @@ final class AlbumTest extends ContentTestCase
         self::assertSame($ids, array_column((array) $detail->get('photos'), 'media_id'));
         self::assertSame($ids[0], $detail->get('cover_media_id'));
 
-        // Varianti corrette per ogni foto: thumb e medium, nel formato originale e in WebP.
+        // Varianti corrette per ogni foto: thumb, medium e large, nel formato originale e in WebP.
         foreach ((array) $detail->get('photos') as $photo) {
             \assert(\is_array($photo));
             $variants = $photo['image']['variants'];
-            self::assertSame(['original', 'thumb', 'medium'], array_keys($variants));
+            self::assertSame(['original', 'thumb', 'medium', 'large'], array_keys($variants));
             self::assertSame(400, $variants['thumb']['width']);
             self::assertSame(1024, $variants['medium']['width']);
             foreach (['thumb', 'medium'] as $name) {

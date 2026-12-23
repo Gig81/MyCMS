@@ -16,7 +16,8 @@ use MyCms\Infrastructure\Persistence\Dates;
 
 /**
  * sitemap.xml (§9.3): tutti i contenuti pubblici con l'URL canonico e `lastmod`. I contenuti
- * riservati agli utenti registrati sono esclusi.
+ * riservati agli utenti registrati sono esclusi, così come le categorie che nessuna voce di menu raggiunge.
+ * Il `lastmod` di una categoria tiene conto degli articoli che contiene, sottocategorie comprese.
  */
 final readonly class SitemapBuilder
 {
@@ -52,10 +53,19 @@ final readonly class SitemapBuilder
                 $add('/' . $item->path, null);
             }
         }
+        // Ultima modifica degli articoli per categoria, propagata agli antenati.
+        $latest = [];
+        foreach ($articles as $article) {
+            foreach ($this->index->categoryChain($article['category_id']) as $category) {
+                if (!isset($latest[$category->id]) || $article['updated_at'] > $latest[$category->id]) {
+                    $latest[$category->id] = $article['updated_at'];
+                }
+            }
+        }
         foreach ($categoryIds as $id) {
             $category = $this->index->category($id);
-            if ($category !== null && $this->index->categoryAccess($id) === Access::Public) {
-                $add($this->index->categoryUrl($id), $category->updatedAt);
+            if ($category !== null && $this->index->categoryAccess($id) === Access::Public && $this->index->isCategoryInPublicMenu($id)) {
+                $add($this->index->categoryUrl($id), max($category->updatedAt, $latest[$id] ?? $category->updatedAt));
             }
         }
         foreach ($articles as $article) {

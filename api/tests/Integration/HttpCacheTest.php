@@ -30,6 +30,18 @@ final class HttpCacheTest extends IntegrationTestCase
     }
 
     #[Test]
+    public function etagModificatoDallaCompressioneDiApache(): void
+    {
+        $etag = $this->request('GET', '/api/site')->header('ETag');
+        $tag = substr($etag, 3, -1);
+
+        foreach (["W/\"{$tag}-gzip\"", "W/\"{$tag}-br\"", "\"{$tag}-gzip\"", "W/\"altro-gzip\", W/\"{$tag}-gzip\"", '*'] as $value) {
+            self::assertSame(304, $this->request('GET', '/api/site', null, ['If-None-Match' => $value])->status(), $value);
+        }
+        self::assertSame(200, $this->request('GET', '/api/site', null, ['If-None-Match' => "W/\"{$tag}-zip\""])->status());
+    }
+
+    #[Test]
     public function perGliUtentiAutenticatiLaCacheEPrivata(): void
     {
         $this->createUser('mario');

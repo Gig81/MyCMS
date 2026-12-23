@@ -93,6 +93,7 @@ export function ArticleTable({ articles }: { articles: Summary[] }) {
             <tr key={article.id}>
               <td>
                 <AppLink url={article.url}>{article.title}</AppLink>
+                {article.is_featured && <span className={styles.badge}>In evidenza</span>}
               </td>
               <td>
                 {article.published_at !== null && (

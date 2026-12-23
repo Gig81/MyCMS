@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { useResolved, useSite, type Resolved } from './data';
 import { isExternal } from './format';
+import { useScrollManagement } from './useScrollManagement';
 import {
   AlbumIndexView,
   AlbumView,
@@ -44,66 +45,7 @@ function setMeta(selector: string, attribute: string, value: string | null): voi
   }
 }
 
-/**
- * Contenuto della pagina corrente, da /api/resolve (o dallo stato iniziale della shell al primo
- * caricamento). Gestisce i redirect, aggiorna title e meta e, a ogni navigazione, porta il focus sul
- * contenuto e la pagina in cima (§9.4).
- */
-export function Page() {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const site = useSite();
-  const { data, isPending, isError } = useResolved(location.pathname, location.search);
-  const firstRender = useRef(true);
-
-  useEffect(() => {
-    if (data === undefined || !('redirect' in data)) {
-      return;
-    }
-    const target = data.redirect.location;
-    if (isExternal(target)) {
-      window.location.replace(target);
-    } else {
-      void navigate(target, { replace: true });
-    }
-  }, [data, navigate]);
-
-  useEffect(() => {
-    document.title = title(data, site?.settings.title ?? '');
-    if (data !== undefined && 'meta' in data) {
-      setMeta('meta[name="description"]', 'content', data.meta.description);
-      setMeta(
-        'meta[name="robots"]',
-        'content',
-        data.meta.robots === 'noindex' ? 'noindex, nofollow' : 'index, follow',
-      );
-    }
-  }, [data, site?.settings.title]);
-
-  useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
-      return;
-    }
-    window.scrollTo(0, 0);
-    document.getElementById('contenuto')?.focus({ preventScroll: true });
-  }, [location.pathname]);
-
-  if (isError) {
-    return (
-      <>
-        <h1>Errore</h1>
-        <p role="alert">Impossibile caricare la pagina: controlla la connessione e riprova.</p>
-      </>
-    );
-  }
-  if (isPending || 'redirect' in data) {
-    return (
-      <p role="status" aria-live="polite">
-        Caricamento…
-      </p>
-    );
-  }
+function view(data: Exclude<Resolved, { redirect: unknown }>): ReactNode {
   if ('problem' in data) {
     return <ProblemView problem={data.problem} />;
   }
@@ -132,4 +74,69 @@ export function Page() {
     default:
       return <ProblemView problem="not-found" />;
   }
+}
+
+/**
+ * Contenuto della pagina corrente, da /api/resolve (o dallo stato iniziale della shell al primo
+ * caricamento). Gestisce i redirect, aggiorna title e meta, scorrimento e focus (§9.4). Mentre
+ * carica resta visibile la pagina precedente.
+ */
+export function Page() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const site = useSite();
+  const { data, isPending, isError, isPlaceholderData } = useResolved(
+    location.pathname,
+    location.search,
+  );
+  // La vista si rimonta quando arriva il contenuto di un altro indirizzo, non prima.
+  const address = location.pathname + location.search;
+  const [shown, setShown] = useState(address);
+  if (!isPlaceholderData && shown !== address) {
+    setShown(address);
+  }
+  useScrollManagement(
+    isError || (!isPlaceholderData && data !== undefined && !('redirect' in data)),
+  );
+
+  useEffect(() => {
+    if (isPlaceholderData || data === undefined || !('redirect' in data)) {
+      return;
+    }
+    const target = data.redirect.location;
+    if (isExternal(target)) {
+      window.location.replace(target);
+    } else {
+      void navigate(target, { replace: true });
+    }
+  }, [data, isPlaceholderData, navigate]);
+
+  useEffect(() => {
+    document.title = title(data, site?.settings.title ?? '');
+    if (data !== undefined && 'meta' in data) {
+      setMeta('meta[name="description"]', 'content', data.meta.description);
+      setMeta(
+        'meta[name="robots"]',
+        'content',
+        data.meta.robots === 'noindex' ? 'noindex, nofollow' : 'index, follow',
+      );
+    }
+  }, [data, site?.settings.title]);
+
+  if (isError) {
+    return (
+      <>
+        <h1>Errore</h1>
+        <p role="alert">Impossibile caricare la pagina: controlla la connessione e riprova.</p>
+      </>
+    );
+  }
+  if (isPending || 'redirect' in data) {
+    return (
+      <p role="status" aria-live="polite">
+        Caricamento…
+      </p>
+    );
+  }
+  return <Fragment key={shown}>{view(data)}</Fragment>;
 }

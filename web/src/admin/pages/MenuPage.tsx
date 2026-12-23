@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { sendJson, type Schemas } from '../../shared/api';
 import { withBase } from '../../shared/basePath';
 import styles from '../admin.module.css';
@@ -17,6 +17,7 @@ import {
   useApi,
   useDebounced,
 } from '../ui';
+import { hasChanges, useSaveShortcut, useUnsaved } from '../unsaved';
 
 type MenuItem = Schemas['MenuItem'];
 type MenuType = Schemas['MenuItemType'];
@@ -158,6 +159,10 @@ function MenuForm({
   const [form, setForm] = useState(draft);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = hasChanges(form, draft);
+  useUnsaved(dirty);
+  useSaveShortcut(formRef);
   const save = useAction(
     (payload: Record<string, unknown>) =>
       form.id === null
@@ -197,8 +202,9 @@ function MenuForm({
       title={form.id === null ? 'Nuova voce di menu' : 'Modifica voce di menu'}
       onClose={onClose}
       wide
+      dirty={dirty}
     >
-      <form className={styles.form} onSubmit={submit} aria-label="Voce di menu">
+      <form ref={formRef} className={styles.form} onSubmit={submit} aria-label="Voce di menu">
         {error !== null && <Notice kind="error">{error}</Notice>}
         <div className={styles.grid2}>
           <TextInput

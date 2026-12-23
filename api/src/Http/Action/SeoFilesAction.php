@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyCms\Http\Action;
 
 use MyCms\Config;
+use MyCms\Seo\NoIndex;
 use MyCms\Seo\SitemapBuilder;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -17,7 +18,7 @@ use Psr\Http\Message\ServerRequestInterface;
  */
 final readonly class SeoFilesAction
 {
-    public const DISALLOW = ['/admin', '/api', '/accedi', '/cerca', '/setup'];
+    public const DISALLOW = ['/api', ...NoIndex::PAGES];
 
     public function __construct(
         private SitemapBuilder $sitemap,

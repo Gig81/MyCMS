@@ -114,7 +114,10 @@ htdocs/cartella/cms/          ← cartella di installazione (URL pubblico)
    stessa versione principale. Se la nuova versione ne porta, tra il caricamento e questo passo il sito
    mostra «Sito in aggiornamento» (503) e il pannello un avviso con il link a *Sistema*: è normale, non
    un guasto. La cache in `storage/cache` si svuota da sola quando le migrazioni vengono applicate.
-4. **Verifica** con lo smoke test (§7).
+4. **Immagini.** Pannello → *Sistema* → genera le varianti mancanti: completa a lotti le versioni delle
+   immagini caricate con versioni precedenti di MyCms (si può ripetere senza danni). Il file
+   `media/.htaccess` si aggiorna da solo.
+5. **Verifica** con lo smoke test (§7).
 
 **Rollback:** ricarica i file della versione precedente. Grazie alle migrazioni solo additive il
 database resta compatibile; non serve ripristinarlo salvo problemi sui dati. Eccezione: tornando a una

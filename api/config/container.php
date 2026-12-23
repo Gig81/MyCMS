@@ -9,6 +9,7 @@ use MyCms\Application\Mail\Mailer;
 use MyCms\Application\Visit\CountryLookup;
 use MyCms\Config;
 use MyCms\Domain\Clock;
+use MyCms\Domain\Sleeper;
 use MyCms\Domain\User\PasswordPolicy;
 use MyCms\Http\Middleware\TrustedProxies;
 use MyCms\Infrastructure\Geo\GeoIp;
@@ -17,6 +18,7 @@ use MyCms\Infrastructure\Logging\RequestContext;
 use MyCms\Infrastructure\Mail\PhpMailerMailer;
 use MyCms\Infrastructure\Security\PasswordHasher;
 use MyCms\Infrastructure\SystemClock;
+use MyCms\Infrastructure\SystemSleeper;
 use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Log\LoggerInterface;
 use Slim\Psr7\Factory\ResponseFactory;
@@ -26,6 +28,7 @@ use function DI\factory;
 
 return [
     Clock::class => autowire(SystemClock::class),
+    Sleeper::class => autowire(SystemSleeper::class),
     Mailer::class => autowire(PhpMailerMailer::class),
     CountryLookup::class => autowire(GeoIp::class),
     ResponseFactoryInterface::class => autowire(ResponseFactory::class),

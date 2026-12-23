@@ -17,6 +17,9 @@
   --color-header-text: #f4f1ea;
   --color-ok: #1e7b34;
   --color-error: #b3261e;
+  --color-error-contrast: #ffffff;
+  --color-border-input: #85806f;
+  --color-header-accent: #6fd0c4;
   --font-body: 'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Inter Variable', system-ui, sans-serif;
   --radius: 0.5rem;
@@ -26,11 +29,29 @@
   --content-width: 74rem;
   --reading-width: 44rem;
 
+  /* Spaziature e scala tipografica. */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.25rem;
+  --space-6: 2rem;
+  --space-7: 2.5rem;
+  --text-xs: 0.8rem;
+  --text-sm: 0.85rem;
+  --text-md: 0.95rem;
+  --text-lg: 1.15rem;
+  --text-xl: 1.55rem;
+
   color-scheme: light dark;
 }
 
+/*
+ * Tema scuro: dal sistema (se non è stato scelto il chiaro) oppure scelto dal visitatore
+ * (data-theme sull'elemento html). I due elenchi di token devono restare uguali.
+ */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --color-bg: #121615;
     --color-surface: #1a201f;
     --color-raised: #1f2726;
@@ -45,9 +66,40 @@
     --color-header-text: #ecebe6;
     --color-ok: #6fcf86;
     --color-error: #f28b82;
+    --color-error-contrast: #2b0704;
+    --color-border-input: #6f827f;
+    --color-header-accent: #6fd0c4;
     --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 0.75rem 2rem rgb(0 0 0 / 35%);
     --shadow-small: 0 1px 2px rgb(0 0 0 / 40%);
   }
+}
+
+:root[data-theme='dark'] {
+  --color-bg: #121615;
+  --color-surface: #1a201f;
+  --color-raised: #1f2726;
+  --color-border: #33403e;
+  --color-text: #ecebe6;
+  --color-muted: #b2b6b0;
+  --color-accent: #6fd0c4;
+  --color-accent-strong: #9be3d9;
+  --color-accent-soft: #19302d;
+  --color-accent-contrast: #0b1d1b;
+  --color-header: #0b1312;
+  --color-header-text: #ecebe6;
+  --color-ok: #6fcf86;
+  --color-error: #f28b82;
+  --color-error-contrast: #2b0704;
+  --color-border-input: #6f827f;
+  --color-header-accent: #6fd0c4;
+  --shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 0.75rem 2rem rgb(0 0 0 / 35%);
+  --shadow-small: 0 1px 2px rgb(0 0 0 / 40%);
+
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
 }
 
 *,
@@ -139,7 +191,7 @@ img {
 
 .prose h2 {
   margin: 2em 0 0.6em;
-  font-size: 1.55rem;
+  font-size: var(--text-xl);
 }
 
 .prose h3 {

@@ -15,7 +15,7 @@ final class ShellDocumentTest extends TestCase
         . '<body><div id="root"></div></body></html>';
 
     /**
-     * @return array{title: string, description: string, canonical: ?string, robots: string, image: ?string, type: string, siteName: string}
+     * @return array{title: string, description: string, canonical: ?string, robots: string, image: ?array{url: string, width: int, height: int, alt: string}, type: string, siteName: string}
      */
     private static function meta(
         string $title = 'Passo dello Stelvio · Il mio sito',
@@ -28,7 +28,7 @@ final class ShellDocumentTest extends TestCase
             'description' => 'Una salita "storica" & panoramica',
             'canonical' => $canonical,
             'robots' => $robots,
-            'image' => $image,
+            'image' => $image === null ? null : ['url' => $image, 'width' => 1200, 'height' => 800, 'alt' => 'Foto'],
             'type' => 'article',
             'siteName' => 'Il mio sito',
         ];

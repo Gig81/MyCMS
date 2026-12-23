@@ -9,6 +9,10 @@ import { Page } from './Page';
 
 /** Sito pubblico (P1–P18). Il router lavora sotto il prefisso di installazione (§8). */
 export default function SiteApp({ initial }: { initial: InitialState | null }) {
+  // La shell ha risolto il primo indirizzo con la sua query (?page=): vale solo per quello.
+  const [state] = useState(() =>
+    initial === null ? null : { ...initial, search: window.location.search },
+  );
   const [client] = useState(
     () =>
       new QueryClient({
@@ -17,7 +21,7 @@ export default function SiteApp({ initial }: { initial: InitialState | null }) {
   );
   return (
     <QueryClientProvider client={client}>
-      <InitialContext.Provider value={initial}>
+      <InitialContext.Provider value={state}>
         <BrowserRouter basename={basePath() === '' ? '/' : basePath()}>
           <Routes>
             <Route

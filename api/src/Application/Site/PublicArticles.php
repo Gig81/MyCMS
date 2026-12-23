@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace MyCms\Application\Site;
 
+use DateTimeImmutable;
 use MyCms\Domain\Clock;
 use MyCms\Domain\Content\Access;
 use MyCms\Domain\Content\Article;
+use MyCms\Domain\Content\HtmlText;
 use MyCms\Infrastructure\Persistence\ArticleRepository;
 use MyCms\Infrastructure\Persistence\TagRepository;
 
@@ -75,6 +77,27 @@ final readonly class PublicArticles
     }
 
     /**
+     * Ultimi articoli per data (blocco "ultimi articoli"), senza tag, con la scadenza del risultato:
+     * al più $ttl secondi, prima se nel frattempo ne viene pubblicato uno programmato.
+     *
+     * @param list<int>|null $categoryIds null = tutte le categorie visibili
+     * @return array{0: list<Article>, 1: DateTimeImmutable}
+     */
+    public function latest(?array $categoryIds, bool $authenticated, int $limit, int $ttl): array
+    {
+        $now = $this->clock->now();
+        $articles = $this->articles->latest([
+            'category_ids' => $categoryIds ?? $this->index->visibleCategoryIds($authenticated),
+            'public_only' => !$authenticated,
+            'now' => $now,
+        ], $limit);
+        $expires = $now->modify("+{$ttl} seconds");
+        $next = $this->articles->nextPublication($now);
+
+        return [$articles, $next !== null && $next < $expires ? $next : $expires];
+    }
+
+    /**
      * Ricerca full-text (P10). Ogni parola di almeno 3 caratteri è obbligatoria e vale anche come prefisso.
      *
      * @return array{0: list<array{article: Article, excerpt: string}>, 1: int}
@@ -120,8 +143,7 @@ final readonly class PublicArticles
      */
     public static function excerpt(string $html, array $terms): string
     {
-        $text = html_entity_decode(strip_tags(str_replace('<', ' <', $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8');
-        $text = trim((string) preg_replace('/[\s\x{00A0}]+/u', ' ', $text));
+        $text = HtmlText::plain($html);
         if (mb_strlen($text) <= self::EXCERPT_LENGTH) {
             return $text;
         }

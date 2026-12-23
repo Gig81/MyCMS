@@ -111,6 +111,7 @@ return static function (App $app): void {
 
         $admin->get('/system/migrations', [SystemController::class, 'migrations']);
         $admin->post('/system/migrate', [SystemController::class, 'migrate']);
+        $admin->post('/system/media-variants', [SystemController::class, 'mediaVariants']);
     })->add(RequireAdminMiddleware::class);
 
     // Deve restare l'ultima rotta: ogni path non-API riceve la shell della SPA. Il lookahead esclude

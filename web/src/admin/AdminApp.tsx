@@ -6,6 +6,7 @@ import { basePath } from '../shared/basePath';
 import { cx } from '../shared/cx';
 import { trackHeight } from '../shared/trackHeight';
 import styles from './admin.module.css';
+import { clearDrafts } from './draft';
 import { TextInput } from './fields';
 import { AlbumEditPage, AlbumsPage } from './pages/AlbumsPage';
 import { ArticleEditPage } from './pages/ArticleEditPage';
@@ -24,6 +25,15 @@ import { SetupPage } from './pages/SetupPage';
 import { TagsPage } from './pages/TagsPage';
 import { UsersPage } from './pages/UsersPage';
 import { Button, Notice, errorMessage, useApi } from './ui';
+import {
+  LEAVE_QUESTION,
+  UnsavedProvider,
+  installHistoryGuard,
+  useUnsavedRegistry,
+} from './unsaved';
+
+// Prima che il router registri il suo listener di popstate (modifiche non salvate, A4).
+installHistoryGuard();
 
 type CurrentUser = Schemas['CurrentUser'];
 
@@ -200,8 +210,12 @@ function AdminShell({ user }: { user: CurrentUser }) {
     queryFn: () => getJson<{ meta: { new: number } }>('/api/admin/contact-messages?per_page=1'),
     refetchInterval: 120_000,
   });
+  const unsaved = useUnsavedRegistry();
   const logout = async () => {
+    if (unsaved.any() && !window.confirm(LEAVE_QUESTION)) return;
     await sendJson('POST', '/api/auth/logout');
+    // Le bozze locali non devono restare su un computer condiviso dopo l'uscita.
+    clearDrafts();
     resetCsrfToken();
     await client.invalidateQueries();
   };
@@ -295,7 +309,20 @@ function AdminGate() {
   if (user.must_change_password) {
     return <ChangePasswordScreen />;
   }
-  return <AdminShell user={user} />;
+  return (
+    <UnsavedProvider>
+      <AdminShell user={user} />
+    </UnsavedProvider>
+  );
+}
+
+function AdminRoutes() {
+  return (
+    <Routes>
+      <Route path="/setup" element={<SetupPage />} />
+      <Route path="*" element={<AdminGate />} />
+    </Routes>
+  );
 }
 
 /** Pannello di amministrazione (A1–A17) e setup del primo admin (S2), in un chunk separato. */
@@ -304,13 +331,11 @@ export default function AdminApp() {
     () =>
       new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } }),
   );
+  // BrowserRouter e non un data router: il codice del data router finirebbe nel chunk del sito (§9.2).
   return (
     <QueryClientProvider client={client}>
       <BrowserRouter basename={basePath() === '' ? '/' : basePath()}>
-        <Routes>
-          <Route path="/setup" element={<SetupPage />} />
-          <Route path="*" element={<AdminGate />} />
-        </Routes>
+        <AdminRoutes />
       </BrowserRouter>
     </QueryClientProvider>
   );

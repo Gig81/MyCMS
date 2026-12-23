@@ -1,4 +1,4 @@
-import { useState, type SubmitEvent } from 'react';
+import { useRef, useState, type SubmitEvent } from 'react';
 import { sendJson, type Schemas } from '../../shared/api';
 import styles from '../admin.module.css';
 import {
@@ -19,6 +19,7 @@ import {
   useAction,
   useApi,
 } from '../ui';
+import { hasChanges, useSaveShortcut, useUnsaved } from '../unsaved';
 
 type Block = Schemas['Block'];
 type BlockType = Schemas['BlockType'];
@@ -49,6 +50,10 @@ function BlockForm({
   const [form, setForm] = useState(draft);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const dirty = hasChanges(form, draft);
+  useUnsaved(dirty);
+  useSaveShortcut(formRef);
   const save = useAction(
     (payload: Record<string, unknown>) =>
       form.id === null
@@ -81,8 +86,13 @@ function BlockForm({
     );
   };
   return (
-    <Modal title={form.id === null ? 'Nuovo blocco' : 'Modifica blocco'} onClose={onClose} wide>
-      <form className={styles.form} onSubmit={submit} aria-label="Blocco">
+    <Modal
+      title={form.id === null ? 'Nuovo blocco' : 'Modifica blocco'}
+      onClose={onClose}
+      wide
+      dirty={dirty}
+    >
+      <form ref={formRef} className={styles.form} onSubmit={submit} aria-label="Blocco">
         {error !== null && <Notice kind="error">{error}</Notice>}
         <div className={styles.grid2}>
           <TextInput

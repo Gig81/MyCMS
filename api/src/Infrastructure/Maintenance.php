@@ -8,6 +8,7 @@ use MyCms\Config;
 use MyCms\Domain\Clock;
 use MyCms\Http\Session\SessionMiddleware;
 use MyCms\Infrastructure\Database\Database;
+use MyCms\Infrastructure\Media\MediaStorage;
 use MyCms\Infrastructure\Persistence\Dates;
 use MyCms\Infrastructure\Persistence\LoginAttemptRepository;
 use MyCms\Infrastructure\Persistence\PasswordResetRepository;
@@ -18,7 +19,7 @@ use Throwable;
 
 /**
  * Manutenzione senza cron (§3, §9.5): pulizia di sessioni, tentativi di login, token scaduti,
- * messaggi di contatto oltre la conservazione e cache. Eseguita al più una volta l'ora in coda
+ * messaggi di contatto oltre la conservazione e cache, più l'aggiornamento di media/.htaccess. Eseguita al più una volta l'ora in coda
  * a una richiesta, oppure con "bin/mycms maintenance:run".
  */
 final readonly class Maintenance
@@ -34,6 +35,7 @@ final readonly class Maintenance
         private SessionRepository $sessions,
         private LoginAttemptRepository $loginAttempts,
         private PasswordResetRepository $passwordResets,
+        private MediaStorage $media,
         private LoggerInterface $logger,
     ) {}
 
@@ -98,6 +100,7 @@ final readonly class Maintenance
             ),
             'visit_log' => $this->purgeVisitLog(),
             'cache_files' => $this->clearExpiredCache(),
+            'media_htaccess' => (int) $this->media->refreshHtaccess(),
         ];
         $this->logger->info('Manutenzione eseguita', $result);
 

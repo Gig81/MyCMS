@@ -8,6 +8,7 @@ import styles from './Layout.module.css';
 import { Lightbox } from './Lightbox';
 import { MediaPlayer } from './media/MediaPlayer';
 import { Picture } from './Picture';
+import { SocialIcon } from './SocialIcon';
 import { RichHtml } from './RichHtml';
 
 type Block = Schemas['PublicBlock'];
@@ -50,7 +51,7 @@ export function SocialLinks({ links }: { links: SocialLink[] }) {
         <li key={link.url}>
           <AppLink url={link.url} me className={styles.socialLink}>
             <span aria-hidden="true" className={styles.socialIcon}>
-              {NETWORK_NAMES[link.network].slice(0, 2)}
+              <SocialIcon network={link.network} />
             </span>
             {link.label !== '' ? link.label : NETWORK_NAMES[link.network]}
           </AppLink>

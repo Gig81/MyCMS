@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace MyCms\Infrastructure\Cache;
 
+use DateTimeImmutable;
 use MyCms\Config;
 
 /**
@@ -56,6 +57,37 @@ final class ContentCache
         $value = $compute();
         $this->memory[$key] = $value;
         $this->write($file, json_encode(['f' => self::FORMAT, 'v' => $value], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+        return $value;
+    }
+
+    /**
+     * Come remember(), per valori che scadono: $compute restituisce il valore e l'istante di scadenza.
+     *
+     * @template T
+     * @param callable(): array{0: T, 1: DateTimeImmutable} $compute
+     * @return T
+     */
+    public function rememberUntil(string $key, DateTimeImmutable $now, callable $compute): mixed
+    {
+        $entry = $this->memory[$key] ?? null;
+        if (!\is_array($entry)) {
+            $file = $this->file($key);
+            $raw = is_file($file) ? @file_get_contents($file) : false;
+            $decoded = \is_string($raw) ? json_decode($raw, true) : null;
+            $entry = \is_array($decoded) && ($decoded['f'] ?? null) === self::FORMAT && \array_key_exists('v', $decoded) ? $decoded : null;
+        }
+        if ($entry !== null && ($entry['e'] ?? 0) > $now->getTimestamp()) {
+            $this->memory[$key] = $entry;
+
+            /** @var T */
+            return $entry['v'];
+        }
+
+        [$value, $expires] = $compute();
+        $entry = ['f' => self::FORMAT, 'e' => $expires->getTimestamp(), 'v' => $value];
+        $this->memory[$key] = $entry;
+        $this->write($this->file($key), json_encode($entry, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
 
         return $value;
     }

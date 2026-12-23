@@ -65,7 +65,7 @@ forzare con `php bin/mycms maintenance:run`.
 | Applicativa | `storage/cache/` | Dopo ogni modifica dal pannello (menu, categorie, impostazioni, blocchi), e comunque ogni giorno |
 | API pubbliche | Browser | `ETag` + 60 s: dopo una modifica i visitatori vedono la nuova versione entro un minuto |
 | `assets/` | Browser | Mai: i nomi cambiano a ogni versione (cache di un anno) |
-| `media/` | Browser | 30 giorni: per sostituire un'immagine caricane una nuova |
+| `media/` | Browser | 1 anno: per sostituire un'immagine caricane una nuova |
 
 Se qualcosa sembra "vecchio" dopo una modifica fatta **fuori dal pannello** (es. un import SQL), si
 può cancellare il contenuto di `storage/cache/` via SFTP: si rigenera alla prima richiesta.

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace MyCms\Http\Presenter;
 
 use MyCms\Application\Content\ContentSidebar;
+use MyCms\Application\Media\MediaImages;
 use MyCms\Application\Site\ContentIndex;
 use MyCms\Domain\Content\Article;
 use MyCms\Domain\Content\Block;
@@ -21,7 +22,10 @@ use MyCms\Infrastructure\Persistence\Dates;
  */
 final readonly class ContentPresenter
 {
-    public function __construct(private ContentIndex $index) {}
+    public function __construct(
+        private ContentIndex $index,
+        private MediaImages $images,
+    ) {}
 
     /**
      * Articolo negli elenchi del sito (senza corpo).
@@ -37,7 +41,7 @@ final readonly class ContentPresenter
             'title' => $article->title,
             'slug' => $article->slug,
             'url' => $this->index->articleUrl($article->id, $article->slug, $article->categoryId),
-            'intro_html' => $article->introHtml,
+            'intro_html' => $this->images->enrich($article->introHtml),
             'has_more' => $article->hasBody,
             'published_at' => Dates::toApi($article->publishedAt),
             'is_featured' => $article->isFeatured,
@@ -57,7 +61,7 @@ final readonly class ContentPresenter
     public function article(Article $article): array
     {
         return $this->articleSummary($article) + [
-            'body_html' => $article->bodyHtml,
+            'body_html' => $this->images->enrich($article->bodyHtml),
             'meta_description' => $article->metaDescription,
             'updated_at' => Dates::toApi($article->updatedAt),
         ];
@@ -108,6 +112,19 @@ final readonly class ContentPresenter
      */
     public function category(Category $category): array
     {
+        $data = $this->categoryData($category);
+        $data['description_html'] = $this->images->enrich($category->descriptionHtml);
+
+        return $data;
+    }
+
+    /**
+     * Dati della categoria con l'HTML come salvato (per il pannello).
+     *
+     * @return array<string, mixed>
+     */
+    private function categoryData(Category $category): array
+    {
         return $this->categoryRef($category) + [
             'slug' => $category->slug,
             'path' => $category->path,
@@ -123,7 +140,7 @@ final readonly class ContentPresenter
      */
     public function adminCategory(Category $category): array
     {
-        return $this->category($category) + [
+        return $this->categoryData($category) + [
             'is_published' => $category->isPublished,
             'ordering' => $category->ordering,
             'created_at' => Dates::toApi($category->createdAt),

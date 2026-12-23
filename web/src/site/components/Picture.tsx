@@ -13,6 +13,8 @@ interface Props {
   className?: string;
   eager?: boolean;
   alt?: string;
+  /** "high" per l'immagine principale della pagina (LCP). */
+  fetchPriority?: 'high' | 'low' | 'auto';
 }
 
 function srcset(image: Image, ext: 'webp' | 'original'): string {
@@ -41,6 +43,7 @@ export function Picture({
   className,
   eager = false,
   alt,
+  fetchPriority,
 }: Props) {
   const variant = image.variants[fallback] ?? image.variants.thumb;
   const src = Object.values(variant.urls)[0] ?? '';
@@ -57,6 +60,7 @@ export function Picture({
         width={variant.width}
         height={variant.height}
         alt={alt ?? image.alt}
+        fetchPriority={fetchPriority}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"
       />

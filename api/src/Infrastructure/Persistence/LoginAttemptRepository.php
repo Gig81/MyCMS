@@ -49,6 +49,19 @@ final readonly class LoginAttemptRepository
         );
     }
 
+    /**
+     * Istanti delle righe "riuscite" di un nome riservato (es. richieste di recupero password).
+     *
+     * @return list<DateTimeImmutable> dal più vecchio
+     */
+    public function successesFor(string $ip, string $username, DateTimeImmutable $since): array
+    {
+        return $this->times(
+            'SELECT attempted_at FROM login_attempts WHERE ip = ? AND username = ? AND success = 1 AND attempted_at > ? ORDER BY attempted_at',
+            [$ip, $username, Dates::toDb($since)],
+        );
+    }
+
     public function deleteOlderThan(DateTimeImmutable $before): int
     {
         return $this->db->execute('DELETE FROM login_attempts WHERE attempted_at < ?', [Dates::toDb($before)]);

@@ -21,6 +21,12 @@ interface Props {
 
 type Mode = 'visuale' | 'sorgente' | 'anteprima';
 
+function countImagesWithoutAlt(html: string): number {
+  if (!html.includes('<img')) return 0;
+  const images = new DOMParser().parseFromString(html, 'text/html').querySelectorAll('img');
+  return Array.from(images).filter((img) => (img.getAttribute('alt') ?? '').trim() === '').length;
+}
+
 function ToolButton({
   label,
   active = false,
@@ -467,6 +473,21 @@ export function RichEditor({ label, value, onChange, readMore = false, iframeHos
     },
   });
 
+  const missingAlt = countImagesWithoutAlt(value);
+  /** Seleziona la prima immagine senza testo alternativo e ne apre le proprietà. */
+  const fixAlt = () => {
+    let position = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (position < 0 && node.type.name === 'figureImage' && !node.attrs.alt) {
+        position = pos;
+      }
+      return position < 0;
+    });
+    if (position < 0) return;
+    editor.commands.setNodeSelection(position);
+    setFigure(editor.getAttributes('figureImage') as FigureAttrs);
+  };
+
   // Contenuto sostituito dall'esterno (es. caricamento dell'articolo): si riallinea l'editor.
   useEffect(() => {
     if (!editor.isFocused && editor.getHTML() !== value) {
@@ -504,6 +525,17 @@ export function RichEditor({ label, value, onChange, readMore = false, iframeHos
           </button>
         ))}
       </div>
+      {missingAlt > 0 && (
+        <div className={styles.altWarning} role="status">
+          <span>
+            {missingAlt === 1
+              ? '1 immagine è senza testo alternativo.'
+              : `${String(missingAlt)} immagini sono senza testo alternativo.`}{' '}
+            Descrivilo per chi non vede le immagini (puoi salvare comunque).
+          </span>
+          {mode === 'visuale' && <Button onClick={fixAlt}>Aggiungi il testo alternativo</Button>}
+        </div>
+      )}
       <div className={styles.editor}>
         {mode === 'visuale' && (
           <>

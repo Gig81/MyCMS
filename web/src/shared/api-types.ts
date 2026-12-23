@@ -124,7 +124,7 @@ export interface paths {
     put?: never;
     /**
      * Richiesta del link di reset
-     * @description Risponde sempre 202, che l'email sia registrata o no.
+     * @description Risponde sempre 202, che l'email sia registrata o no, in un tempo uniforme. Al massimo 5 richieste ogni 15 minuti per IP.
      */
     post: operations['forgotPassword'];
     delete?: never;
@@ -251,6 +251,26 @@ export interface paths {
     put?: never;
     /** Applica le migrazioni mancanti (S3) */
     post: operations['migrate'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/admin/system/media-variants': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Completa un lotto di varianti mancanti delle immagini (M4)
+     * @description Elabora una immagine alla volta entro pochi secondi. Da ripetere finché `remaining` è maggiore di 0.
+     */
+    post: operations['generateMediaVariants'];
     delete?: never;
     options?: never;
     head?: never;
@@ -1251,6 +1271,11 @@ export interface components {
       category: components['schemas']['CategoryRef'] | null;
       tags: components['schemas']['TagRef'][];
     };
+    /** @description Articolo nei dati della risoluzione di un path. */
+    ResolvedArticleData: components['schemas']['Article'] & {
+      /** @description true se raggiunto da una voce di menu `home` o `article`: è usato come pagina (senza data, categoria e tag) */
+      as_page: boolean;
+    };
     Article: components['schemas']['ArticleSummary'] & {
       body_html: string;
       meta_description: string;
@@ -1753,7 +1778,7 @@ export interface components {
       type: 'home';
       data: {
         title: string;
-        article: components['schemas']['Article'] | null;
+        article: components['schemas']['ResolvedArticleData'] | null;
       };
       meta: components['schemas']['ResolveMeta'];
       sidebar: components['schemas']['PageSidebar'];
@@ -1764,7 +1789,7 @@ export interface components {
       /** @enum {string} */
       type: 'article';
       data: {
-        article: components['schemas']['Article'];
+        article: components['schemas']['ResolvedArticleData'];
       };
       meta: components['schemas']['ResolveMeta'];
       sidebar: components['schemas']['PageSidebar'];
@@ -2229,6 +2254,7 @@ export interface operations {
         };
       };
       422: components['responses']['ValidationProblem'];
+      429: components['responses']['Problem'];
     };
   };
   resetPassword: {
@@ -2512,6 +2538,37 @@ export interface operations {
           'application/json': {
             applied: string[];
             migrations: components['schemas']['Migration'][];
+          };
+        };
+      };
+      401: components['responses']['Problem'];
+      403: components['responses']['Problem'];
+    };
+  };
+  generateMediaVariants: {
+    parameters: {
+      query?: never;
+      header: {
+        'X-CSRF-Token': components['parameters']['CsrfHeader'];
+      };
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Lotto elaborato */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': {
+            /** @description Immagini completate da questa richiesta */
+            processed: number;
+            /** @description Immagini ancora da elaborare */
+            remaining: number;
+            /** @description Immagini non elaborabili in questa richiesta (dettagli nel log) */
+            failed: number;
           };
         };
       };

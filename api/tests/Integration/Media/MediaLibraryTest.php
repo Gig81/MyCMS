@@ -47,9 +47,11 @@ final class MediaLibraryTest extends ContentTestCase
         self::assertSame('Il passo innevato', $media['alt']);
         // Orientamento 6: i pixel vengono ruotati e larghezza e altezza si scambiano.
         self::assertSame([1200, 1600], [$media['width'], $media['height']]);
-        self::assertSame(['original', 'thumb', 'medium'], array_keys($media['variants']));
+        self::assertSame(['original', 'thumb', 'medium', 'large'], array_keys($media['variants']));
         self::assertSame(['width' => 300, 'height' => 400], array_intersect_key($media['variants']['thumb'], ['width' => 1, 'height' => 1]));
         self::assertSame([768, 1024], [$media['variants']['medium']['width'], $media['variants']['medium']['height']]);
+        // large è larga quanto l'originale (1600 px di lato lungo): nessun ingrandimento.
+        self::assertSame([1200, 1600], [$media['variants']['large']['width'], $media['variants']['large']['height']]);
         self::assertMatchesRegularExpression('#^/media/\d{4}/\d{2}/[a-f0-9-]{36}/original\.jpg$#', $media['url']);
         self::assertMatchesRegularExpression('#^media/\d{4}/\d{2}/[a-f0-9-]{36}/medium\.jpg$#', $media['html_src']);
 

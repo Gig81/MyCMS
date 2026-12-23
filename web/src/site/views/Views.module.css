@@ -1,23 +1,23 @@
 .homeTitle {
-  margin: 0 0 0.25rem;
+  margin: 0 0 var(--space-1);
   font-size: clamp(1.6rem, 1.3rem + 1.2vw, 2.2rem);
 }
 
 .lead {
   max-width: var(--reading-width);
   color: var(--color-muted);
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
 }
 
 .section {
-  margin-top: 2.5rem;
+  margin-top: var(--space-7);
 }
 
 .children ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0 0 2rem;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-6);
   padding: 0;
   list-style: none;
 }
@@ -52,7 +52,7 @@
 
 .albumLink {
   display: grid;
-  gap: 0.5rem;
+  gap: var(--space-2);
   color: var(--color-text);
   text-decoration: none;
 }
@@ -80,7 +80,7 @@
 }
 
 .albumTitle {
-  font-size: 1.15rem;
+  font-size: var(--text-lg);
   font-weight: 600;
 }
 

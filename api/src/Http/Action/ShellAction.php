@@ -12,10 +12,13 @@ use MyCms\Http\Attr;
 use MyCms\Http\BasePath;
 use MyCms\Http\PublicPath;
 use MyCms\Infrastructure\Database\Migrator;
+use MyCms\Seo\NoIndex;
 use MyCms\Seo\NoscriptContent;
 use MyCms\Seo\PathResolver;
-use MyCms\Seo\Resolution;
 use MyCms\Seo\ShellDocument;
+use MyCms\Seo\SlidePreload;
+use MyCms\Seo\SocialImage;
+use MyCms\Seo\StructuredData;
 use PDOException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -39,8 +42,6 @@ use Slim\Exception\HttpNotFoundException;
  */
 final readonly class ShellAction
 {
-    private const NOINDEX_PREFIXES = ['/admin', '/setup', '/accedi', '/cerca'];
-
     public function __construct(
         private PathResolver $resolver,
         private SiteData $site,
@@ -49,6 +50,8 @@ final readonly class ShellAction
         private PublicPath $publicPath,
         private BasePath $basePath,
         private Migrator $migrator,
+        private SocialImage $socialImage,
+        private StructuredData $structuredData,
     ) {}
 
     public function __invoke(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -126,6 +129,14 @@ final readonly class ShellAction
         $pageTitle = $meta['title'] !== '' && $meta['title'] !== $siteName ? "{$meta['title']} · {$siteName}" : $siteName;
         $robots = $meta['robots'] === 'noindex' || $this->noindexPath($path) ? 'noindex' : 'index';
 
+        /** @var array<string, mixed> $settings */
+        $settings = $site['settings'];
+        $image = $this->socialImage->select($resolution->data, $settings, $meta['title'] !== '' ? $meta['title'] : $siteName);
+        $article = $resolution->type === 'article' && \is_array($resolution->data['article'] ?? null) ? $resolution->data['article'] : null;
+        if ($article !== null && (($article['as_page'] ?? false) === true || $robots === 'noindex')) {
+            $article = null; // pagina di servizio o riservata: niente date
+        }
+
         return $this->shell($response, 200, $path, $site, [
             'type' => $resolution->type,
             'data' => $resolution->data === [] ? new \stdClass() : $resolution->data,
@@ -137,10 +148,33 @@ final readonly class ShellAction
             'description' => $meta['description'],
             'canonical' => $this->absolute($meta['canonical']),
             'robots' => $robots,
-            'image' => $this->image($resolution),
+            'image' => $image,
             'type' => $resolution->type === 'article' ? 'article' : 'website',
             'siteName' => $siteName,
+            'published' => $article['published_at'] ?? null,
+            'modified' => $article['updated_at'] ?? null,
+            'jsonLd' => $robots === 'noindex' ? [] : $this->structuredData->build((string) $resolution->type, $resolution->data, $meta, $siteName, $image['url'] ?? null),
+            'preload' => $resolution->type === 'home' ? SlidePreload::fromSettings($settings, $this->basePath->value, self::hasSidebar($site, $resolution->sidebar)) : null,
         ], (new NoscriptContent($this->basePath->value))->render($site, $resolution->type, $resolution->data, $meta['title'] !== '' ? $meta['title'] : $siteName), $user);
+    }
+
+    /**
+     * Stessa regola del sito (web/src/site/components/Layout.tsx).
+     *
+     * @param array<string, mixed>      $site
+     * @param array<string, mixed>|null $page colonna destra della pagina (P21)
+     */
+    private static function hasSidebar(array $site, ?array $page): bool
+    {
+        $global = \is_array($site['blocks'] ?? null) ? (array) ($site['blocks']['sidebar'] ?? []) : [];
+        if (($page['show_visits'] ?? true) === false) {
+            $global = array_filter($global, static fn(mixed $b): bool => !\is_array($b) || ($b['type'] ?? null) !== 'visit_counter');
+        }
+        if ($page === null) {
+            return $global !== [];
+        }
+
+        return ($page['blocks'] ?? []) !== [] || (($page['mode'] ?? '') !== 'replace' && $global !== []);
     }
 
     private function isAdminPath(string $path): bool
@@ -186,7 +220,7 @@ final readonly class ShellAction
     /**
      * @param array<string, mixed> $site
      * @param array<string, mixed> $page
-     * @param array{title: string, description: string, canonical: ?string, robots: string, image: ?string, type: string, siteName: string} $meta
+     * @param array{title: string, description: string, canonical: ?string, robots: string, image: ?array{url: string, width: int, height: int, alt: string}, type: string, siteName: string, published?: ?string, modified?: ?string, jsonLd?: list<array<string, mixed>>, preload?: ?array{srcset: string, sizes: string}} $meta
      */
     private function shell(ResponseInterface $response, int $status, string $path, array $site, array $page, array $meta, string $noscript, ?User $user, bool $installed = true): ResponseInterface
     {
@@ -225,7 +259,7 @@ final readonly class ShellAction
 
     private function noindexPath(string $path): bool
     {
-        foreach (self::NOINDEX_PREFIXES as $prefix) {
+        foreach (NoIndex::PAGES as $prefix) {
             if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
                 return true;
             }
@@ -238,45 +272,6 @@ final readonly class ShellAction
     private function absolute(string $path): string
     {
         return $this->config->appUrl() . ($path === '/' ? '/' : $path);
-    }
-
-    /** Immagine per Open Graph (§9.3): la prima del contenuto, oppure la copertina dell'album. */
-    private function image(Resolution $resolution): ?string
-    {
-        $data = $resolution->data;
-        $article = $data['article'] ?? null;
-        if (\is_array($article)) {
-            $html = (string) ($article['intro_html'] ?? '') . (string) ($article['body_html'] ?? '');
-            if (preg_match('/<img[^>]+src="([^"]+)"/i', $html, $m) === 1) {
-                $src = html_entity_decode($m[1], ENT_QUOTES | ENT_HTML5);
-
-                return preg_match('#^https?://#i', $src) === 1 ? $src : $this->config->appUrl() . '/' . ltrim($src, '/');
-            }
-        }
-        $album = $data['album'] ?? null;
-        $cover = \is_array($album) ? ($album['cover'] ?? null) : null;
-        if (\is_array($cover)) {
-            return $this->variantUrl($cover);
-        }
-
-        return null;
-    }
-
-    /**
-     * @param array<mixed> $image Image di MediaPresenter
-     */
-    private function variantUrl(array $image): ?string
-    {
-        foreach (['large', 'medium', 'original'] as $name) {
-            $urls = $image['variants'][$name]['urls'] ?? null;
-            if (\is_array($urls) && $urls !== []) {
-                $first = (string) reset($urls);
-
-                return $this->absolute($first);
-            }
-        }
-
-        return null;
     }
 
     private function template(): string

@@ -12,14 +12,19 @@ use RuntimeException;
 /**
  * File dei media su disco (M5): media/YYYY/MM/<uuid>/<variante>.<ext>, serviti da Apache all'URL
  * <prefisso>/media/... . La cartella contiene un .htaccess che impedisce l'esecuzione di script (M6)
- * e imposta la cache di 30 giorni (§9.2): viene scritto alla prima creazione se manca.
+ * e imposta la cache di un anno (§9.2: le cartelle hanno un UUID, i file non cambiano). Viene scritto se
+ * manca e riscritto se è di una versione precedente; un file senza l'intestazione dell'app non si tocca.
  */
 final readonly class MediaStorage
 {
     public const URL_PREFIX = '/media/';
 
+    /** Da incrementare a ogni modifica di HTACCESS (e nella sua prima riga). */
+    public const HTACCESS_VERSION = 2;
+
     public const HTACCESS = <<<'HTACCESS'
-        # Generato da MyCms (M6): nella cartella dei media non si esegue codice.
+        # Generato da MyCms (M6), versione 2: nella cartella dei media non si esegue codice.
+        # MyCms aggiorna questo file: per conservare modifiche a mano, togli la prima riga.
         Options -Indexes -ExecCGI
         <IfModule mod_mime.c>
             RemoveHandler .php .phtml .php3 .php4 .php5 .php7 .php8 .phar .pht .cgi .pl .py .sh
@@ -36,7 +41,7 @@ final readonly class MediaStorage
         </IfModule>
         <IfModule mod_expires.c>
             ExpiresActive On
-            ExpiresDefault "access plus 30 days"
+            ExpiresDefault "access plus 1 year"
         </IfModule>
 
         HTACCESS;
@@ -92,15 +97,35 @@ final readonly class MediaStorage
         @rmdir($dir);
     }
 
+    /**
+     * Scrive il .htaccess se manca o se è di una versione precedente dell'app.
+     *
+     * @return bool true se il file è stato scritto
+     */
+    public function refreshHtaccess(): bool
+    {
+        if (!is_dir($this->root)) {
+            return false;
+        }
+        $htaccess = $this->root . '/.htaccess';
+        if (is_file($htaccess)) {
+            $current = (string) @file_get_contents($htaccess);
+            // La prima versione non aveva il numero.
+            if (preg_match('/\A# Generato da MyCms \(M6\)(?:, versione (\d+))?/', $current, $m) !== 1
+                || (int) ($m[1] ?? 1) >= self::HTACCESS_VERSION) {
+                return false;
+            }
+        }
+
+        return @file_put_contents($htaccess, self::HTACCESS) !== false;
+    }
+
     private function ensureRoot(): void
     {
         if (!is_dir($this->root) && !@mkdir($this->root, 0o755, true) && !is_dir($this->root)) {
             throw new RuntimeException("Impossibile creare la cartella dei media {$this->root}.");
         }
-        $htaccess = $this->root . '/.htaccess';
-        if (!is_file($htaccess)) {
-            @file_put_contents($htaccess, self::HTACCESS);
-        }
+        $this->refreshHtaccess();
     }
 
     private static function uuid(): string
